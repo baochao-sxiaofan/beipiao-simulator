@@ -41,7 +41,7 @@ func _ready() -> void:
 
 	# Title & Location Plate
 	_plate(Rect2(39, 34, 285, 72))
-	_text("灭亡之日", Vector2(51, 41), Vector2(254, 36), 25, INK, true)
+	_text("北漂模拟器", Vector2(51, 41), Vector2(254, 36), 25, INK, true)
 	where = _text("商贸街", Vector2(52, 77), Vector2(257, 22), 15, RED, true)
 
 	# Hunger & Dynamic Stamina Status Plate

@@ -25,7 +25,7 @@ func _ready() -> void:
 	_rect(Rect2(72, 47, 1296, 1), RULE)
 	_rect(Rect2(72, 47, 44, 3), ACCENT)
 	_label("DAY OF RUIN", Vector2(73, 61), Vector2(410, 26), 17, ACCENT, true)
-	_label("灭亡之日", Vector2(67, 88), Vector2(430, 69), 54, INK, true)
+	_label("北漂模拟器", Vector2(67, 88), Vector2(430, 69), 54, INK, true)
 
 	town_map = TownMap.new()
 	town_map.name = "TownMap"
