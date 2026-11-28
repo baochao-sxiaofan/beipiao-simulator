@@ -1,0 +1,112 @@
+[gd_scene format=3 uid="uid://c4jlpepycoy7x"]
+
+[ext_resource type="Script" uid="uid://ckite7bfqm8h0" path="res://street/street_game.gd" id="1"]
+[ext_resource type="Script" uid="uid://dpsnhfbpt3jgm" path="res://street/street_frontages.gd" id="2"]
+[ext_resource type="Script" uid="uid://bbjx81g4plivp" path="res://street/street_furniture.gd" id="3"]
+[ext_resource type="Script" uid="uid://dk5nkn72o3qde" path="res://street/street_actor.gd" id="4"]
+[ext_resource type="Script" uid="uid://b5l4mwl8vnxb" path="res://street/street_hud.gd" id="5"]
+[ext_resource type="Shader" uid="uid://cqjoiuf2vy4r7" path="res://street/street_finish.gdshader" id="6"]
+[ext_resource type="Shader" uid="uid://dsbnjmrafqrhe" path="res://street/depth_ink.gdshader" id="7"]
+[ext_resource type="Script" uid="uid://b0dxyjsmr1yps" path="res://street/street_life.gd" id="8"]
+[ext_resource type="Script" uid="uid://cp62102l72bv" path="res://street/street_east_district.gd" id="9"]
+[ext_resource type="Script" uid="uid://dkmkbtf4myvtf" path="res://street/street_wenming_road.gd" id="10"]
+[ext_resource type="Script" path="res://street/street_west_district.gd" id="11"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_overcast"]
+sky_top_color = Color(0.39, 0.44, 0.49, 1)
+sky_horizon_color = Color(0.57, 0.59, 0.61, 1)
+ground_bottom_color = Color(0.22, 0.215, 0.21, 1)
+ground_horizon_color = Color(0.54, 0.55, 0.55, 1)
+sun_angle_max = 0.0
+
+[sub_resource type="Sky" id="Sky_overcast"]
+sky_material = SubResource("ProceduralSkyMaterial_overcast")
+
+[sub_resource type="Environment" id="Environment_day"]
+background_mode = 1
+background_color = Color(0.33, 0.318, 0.29, 1)
+sky = SubResource("Sky_overcast")
+ambient_light_source = 2
+ambient_light_color = Color(0.83, 0.834, 0.85, 1)
+ambient_light_energy = 0.34
+reflected_light_source = 1
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_depthInk"]
+render_priority = -120
+shader = ExtResource("7")
+shader_parameter/cutaway_active = 0.0
+
+[sub_resource type="QuadMesh" id="QuadMesh_depthInk"]
+material = SubResource("ShaderMaterial_depthInk")
+size = Vector2(2, 2)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_grain"]
+shader = ExtResource("6")
+
+[node name="ShangmaoStreet" type="Node3D" unique_id=987223028]
+script = ExtResource("1")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=734104030]
+environment = SubResource("Environment_day")
+
+[node name="OvercastSun" type="DirectionalLight3D" parent="." unique_id=909345179]
+transform = Transform3D(0.88294756, -0.3488854, 0.3141378, 0, 0.66913056, 0.74314487, -0.46947157, -0.656158, 0.5908072, 0, 0, 0)
+light_color = Color(0.935, 0.914, 0.876, 1)
+light_energy = 0.43
+shadow_enabled = true
+shadow_bias = 0.18
+shadow_normal_bias = 1.06
+shadow_blur = 1.35
+directional_shadow_mode = 1
+directional_shadow_split_1 = 0.36
+directional_shadow_blend_splits = true
+directional_shadow_fade_start = 0.85
+directional_shadow_max_distance = 26.0
+
+[node name="Frontages" type="Node3D" parent="." unique_id=703169749]
+script = ExtResource("2")
+
+[node name="Roadside" type="Node3D" parent="." unique_id=539119893]
+script = ExtResource("3")
+
+[node name="EastDistrict" type="Node3D" parent="." unique_id=805279817]
+script = ExtResource("9")
+
+[node name="WenmingRoad" type="Node3D" parent="." unique_id=528920235]
+script = ExtResource("10")
+
+[node name="WestDistrict" type="Node3D" parent="."]
+script = ExtResource("11")
+
+[node name="StreetLife" type="Node3D" parent="." unique_id=1758822557]
+script = ExtResource("8")
+
+[node name="Walker" type="Node3D" parent="." unique_id=1226234147]
+script = ExtResource("4")
+
+[node name="FollowCamera" type="Camera3D" parent="." unique_id=436643530]
+current = true
+fov = 63.0
+near = 0.1
+far = 200.0
+
+[node name="DepthInk" type="MeshInstance3D" parent="FollowCamera" unique_id=1901779295]
+cast_shadow = 0
+extra_cull_margin = 200.0
+mesh = SubResource("QuadMesh_depthInk")
+
+[node name="ColorGrade" type="CanvasLayer" parent="." unique_id=141582735]
+layer = 3
+
+[node name="Grade" type="ColorRect" parent="ColorGrade" unique_id=199383682]
+material = SubResource("ShaderMaterial_grain")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="StreetHUD" type="CanvasLayer" parent="." unique_id=73322997]
+layer = 5
+script = ExtResource("5")

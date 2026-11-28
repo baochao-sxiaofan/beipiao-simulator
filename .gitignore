@@ -1,0 +1,17 @@
+# Godot 4+ local import cache & editor metadata
+.godot/
+*.translation
+
+# Development review screenshots (not needed for game runtime)
+review/
+
+# macOS & OS clutter
+.DS_Store
+._*
+Thumbs.db
+
+# Exported builds & logs
+builds/
+export/
+*.log
+*.tmp
