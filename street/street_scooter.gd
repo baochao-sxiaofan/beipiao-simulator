@@ -261,13 +261,17 @@ func _scooter_station(station: Vector4, i: int, sides: int) -> Vector3:
 		signf(z) * pow(absf(z), 0.70) * station.w)
 
 
-func _step_through_ebike(at: Vector3, angle: float, bottom_color: Color) -> void:
+func _step_through_ebike(at: Vector3, angle: float, bottom_color: Color, is_shared_meituan: bool = false) -> void:
 	var chassis := Transform3D(Basis(Vector3.UP, angle), at)
-	var paint := ink("StepThroughEnamel" + bottom_color.to_html(false), bottom_color, 5, 0.16)
-	var ivory := ink("StepThroughPowderCoatedFrame", Color("#c5c4b6"), 5, 0.14)
+	var eff_color := Color("#eeb31b") if is_shared_meituan else bottom_color
+	var paint := ink("StepThroughEnamel" + eff_color.to_html(false), eff_color, 5, 0.14 if is_shared_meituan else 0.16)
+	var ivory := paint if is_shared_meituan else ink("StepThroughPowderCoatedFrame", Color("#c5c4b6"), 5, 0.14)
 	var alloy := ink("StepThroughBlackAlloy", Color("#535652"), 9, 0.17)
-	var dark := ink("StepThroughPlastic", Color("#413f38"), 11)
-	var cushion := ink("ScooterVinyl", Color("#393733"), 6, 0.34)
+	var dark := ink("StepThroughPlastic", Color("#3c3b36"), 11)
+	var brown_seat := ink("MeituanBrownSeat", Color("#5e3c2c"), 6, 0.28)
+	var cushion := brown_seat if is_shared_meituan else ink("ScooterVinyl", Color("#393733"), 6, 0.34)
+	var foil_pad := ink("MeituanSilverSeatPad", Color("#a9b2ba"), 4, 0.22)
+	var foil_seam := ink("MeituanSilverSeatSeam", Color("#6e767e"), 5, 0.24)
 	var lens := ink("ScooterHeadlampGlass", Color("#b6ae9d"), 8)
 	_scooter_wheels(chassis, [-0.592, 0.634], alloy)
 
@@ -303,17 +307,42 @@ func _step_through_ebike(at: Vector3, angle: float, bottom_color: Color) -> void
 	_tube_path(chassis, [Vector3(0.30, 0.373, 0), Vector3(0.423, 0.492, 0), Vector3(0.450, 0.682, 0),
 		Vector3(0.403, 0.893, 0)], 0.073, ivory)
 	tube(chassis * Vector3(-0.316, 0.366, 0), chassis * Vector3(-0.351, 0.701, 0), 0.067, ivory)
-	tube(chassis * Vector3(-0.351, 0.690, 0), chassis * Vector3(-0.370, 0.787, 0), 0.038, tones.hub)
-	_scooter_loft(chassis, [
-		Vector4(-0.537, 0.793, 0.024, 0.062), Vector4(-0.486, 0.795, 0.039, 0.137),
-		Vector4(-0.393, 0.784, 0.044, 0.149), Vector4(-0.291, 0.771, 0.033, 0.097),
-		Vector4(-0.197, 0.772, 0.021, 0.049)
-	], cushion, "StepThroughSplitRiderSaddle")
-	_scooter_loft(chassis, [
-		Vector4(-0.869, 0.612, 0.020, 0.104), Vector4(-0.828, 0.619, 0.037, 0.121),
-		Vector4(-0.647, 0.623, 0.036, 0.131), Vector4(-0.479, 0.612, 0.022, 0.111)
-	], cushion, "StepThroughPassengerBench")
-	_scooter_backrest(chassis, cushion, Vector3(-0.847, 0.632, 0), 0.197)
+	if is_shared_meituan:
+		# Single wide brown Meituan saddle + bright quilted silver reflective sun-pad + rear body shell (Field Photos 1-3)
+		_scooter_loft(chassis, [
+			Vector4(-0.80, 0.57, 0.08, 0.14), Vector4(-0.64, 0.59, 0.10, 0.165),
+			Vector4(-0.46, 0.56, 0.09, 0.155), Vector4(-0.34, 0.47, 0.06, 0.125)
+		], paint, "MeituanRearBodyShell")
+		_scooter_loft(chassis, [
+			Vector4(-0.74, 0.70, 0.036, 0.125), Vector4(-0.56, 0.708, 0.052, 0.165),
+			Vector4(-0.38, 0.705, 0.048, 0.155), Vector4(-0.24, 0.70, 0.030, 0.092)
+		], brown_seat, "MeituanContouredSaddle")
+		_scooter_loft(chassis, [
+			Vector4(-0.69, 0.728, 0.022, 0.118), Vector4(-0.54, 0.738, 0.026, 0.156),
+			Vector4(-0.38, 0.732, 0.022, 0.144), Vector4(-0.26, 0.718, 0.014, 0.088)
+		], foil_pad, "MeituanSilverSunPad")
+		for rib_i in range(6):
+			var rx := lerpf(-0.65, -0.31, float(rib_i) / 5.0)
+			block(chassis * Vector3(rx, 0.757, 0.0), Vector3(0.008, 0.004, 0.23), foil_seam, chassis.basis)
+		for side: float in [-1.0, 1.0]:
+			var strap := chassis * Vector3(-0.51, 0.720, side * 0.156)
+			block(strap, Vector3(0.28, 0.012, 0.018), foil_seam, chassis.basis * Basis(Vector3.RIGHT, side * 0.45))
+		for side: float in [-1.0, 1.0]:
+			var decal := text_front("美团", chassis * Vector3(-0.58, 0.555, side * 0.168), 0.056, Color("#242018"))
+			decal.basis = chassis.basis * Basis(Vector3.UP, 0.0 if side > 0.0 else PI)
+		_scooter_backrest(chassis, brown_seat, Vector3(-0.78, 0.70, 0), 0.21)
+	else:
+		tube(chassis * Vector3(-0.351, 0.690, 0), chassis * Vector3(-0.370, 0.787, 0), 0.038, tones.hub)
+		_scooter_loft(chassis, [
+			Vector4(-0.537, 0.793, 0.024, 0.062), Vector4(-0.486, 0.795, 0.039, 0.137),
+			Vector4(-0.393, 0.784, 0.044, 0.149), Vector4(-0.291, 0.771, 0.033, 0.097),
+			Vector4(-0.197, 0.772, 0.021, 0.049)
+		], cushion, "StepThroughSplitRiderSaddle")
+		_scooter_loft(chassis, [
+			Vector4(-0.869, 0.612, 0.020, 0.104), Vector4(-0.828, 0.619, 0.037, 0.121),
+			Vector4(-0.647, 0.623, 0.036, 0.131), Vector4(-0.479, 0.612, 0.022, 0.111)
+		], cushion, "StepThroughPassengerBench")
+		_scooter_backrest(chassis, cushion, Vector3(-0.847, 0.632, 0), 0.197)
 	for x in [-0.592, 0.634]:
 		var shield: Array[Vector4] = []
 		for i in range(10):
@@ -338,7 +367,24 @@ func _step_through_ebike(at: Vector3, angle: float, bottom_color: Color) -> void
 	block(chassis * Vector3(0.347, 1.103, 0), Vector3(0.103, 0.039, 0.122), dark, chassis.basis)
 	block(chassis * Vector3(0.329, 1.126, 0), Vector3(0.075, 0.008, 0.094), tones.window, chassis.basis)
 	tube(chassis * Vector3(0.480, 0.567, 0), chassis * Vector3(0.751, 0.604, 0), 0.025, tones.metal)
-	_wire_basket(chassis.translated_local(Vector3(0.667, 0.607, 0)), Vector3(0.345, 0.218, 0.361), dark)
+	if is_shared_meituan:
+		# Molded yellow Meituan storage basket housing + matte black domed safety helmet + stem plaque + rear plate
+		var b_pos := chassis * Vector3(0.665, 0.670, 0)
+		rounded_block(b_pos, Vector3(0.32, 0.21, 0.34), 0.055, paint, chassis.basis)
+		rounded_block(b_pos + chassis.basis * Vector3(0.0, 0.096, 0), Vector3(0.33, 0.026, 0.35), 0.010, dark, chassis.basis)
+		for slit_z: float in [-0.045, 0.045]:
+			block(b_pos + chassis.basis * Vector3(0.155, 0.01, slit_z), Vector3(0.018, 0.09, 0.020), dark, chassis.basis)
+		_round_part(chassis, Vector3(0.668, 0.725, 0), Vector3(0.225, 0.145, 0.215), dark, "MeituanSafetyHelmet")
+		rounded_block(chassis * Vector3(0.768, 0.735, 0), Vector3(0.022, 0.044, 0.115), 0.006, paint, chassis.basis)
+		rounded_block(chassis * Vector3(0.345, 0.935, 0), Vector3(0.018, 0.092, 0.106), 0.010, paint, chassis.basis)
+		var front_tag := text_front("美团", chassis * Vector3(0.330, 0.935, 0.0), 0.058, Color("#242018"))
+		front_tag.basis = chassis.basis * Basis(Vector3.UP, -PI * 0.5)
+		rounded_block(chassis * Vector3(-0.842, 0.385, 0), Vector3(0.020, 0.115, 0.175), 0.006, tones.paper,
+			chassis.basis * Basis(Vector3.BACK, 0.22))
+		var plate_lbl := text_front("京Z17111", chassis * Vector3(-0.858, 0.382, 0), 0.044, Color("#242a2e"))
+		plate_lbl.basis = chassis.basis * Basis(Vector3.UP, -PI * 0.5) * Basis(Vector3.RIGHT, 0.22)
+	else:
+		_wire_basket(chassis.translated_local(Vector3(0.667, 0.607, 0)), Vector3(0.345, 0.218, 0.361), dark)
 	tube(chassis * Vector3(-0.226, 0.258, 0.118), chassis * Vector3(-0.296, 0.021, 0.225), 0.025, tones.metal)
 	block(chassis * Vector3(-0.299, 0.018, 0.222), Vector3(0.065, 0.015, 0.042), dark, chassis.basis)
 	_scooter_brake(chassis, 0.634)
@@ -387,5 +433,13 @@ func _round_part(frame: Transform3D, at: Vector3, extent: Vector3, key: String, 
 	var part := primitive(oval, frame * at, key)
 	part.name = title
 	part.basis = frame.basis.scaled_local(extent)
+
+
+func _cycle_mudguard(frame: Transform3D, center: Vector3, radius: float, key: String) -> void:
+	var station: Array[Vector4] = []
+	for i in range(11):
+		var mud_phase := lerpf(2.50, 0.68, i / 10.0)
+		station.append(Vector4(center.x + cos(mud_phase) * radius, center.y + sin(mud_phase) * radius, 0.011, 0.039))
+	_scooter_loft(frame, station, key, "BicycleFittedMudguard")
 
 

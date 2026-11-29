@@ -48,6 +48,10 @@ class Car:
 var clerks: Array[NPC] = []
 var walkers: Array[Pedestrian] = []
 var cars: Array[Car] = []
+var hotpot_diners: Array[NPC] = []
+var _hotpot_table_groups: Array[Array] = []
+var _last_diner_roll_key := -1
+var _session_diner_seed := int(Time.get_unix_time_from_system())
 var walkable: Callable
 var surface_height: Callable
 var elapsed := 0.0
@@ -57,29 +61,29 @@ var anim_tick := 0
 func populate(furniture: Furniture, clear_ground: Callable, ground_height: Callable) -> void:
 	walkable = clear_ground
 	surface_height = ground_height
-	_staff("MixueClerk", NPC.Role.TEA_CLERK, Vector3(-21.06, 0.23, -4.97), 0.12,
+	_staff("MixueClerk", NPC.Role.TEA_CLERK, Vector3(-21.06, 0.23, -6.57), 0.12,
 		"#ded4c1", "#515452", Vector3(0.98, 0.94, 0.98))
-	_staff("WallacePromoter", NPC.Role.PROMOTER, Vector3(23.73, 0.15, -3.63), -0.38,
+	_staff("WallacePromoter", NPC.Role.PROMOTER, Vector3(23.73, 0.15, -5.23), -0.38,
 		"#98554d", "#474943", Vector3(1.01, 0.98, 0.99))
-	_staff("RealtyAgent", NPC.Role.REALTY_AGENT, Vector3(-34.61, 0.15, -3.76), 0.28,
+	_staff("RealtyAgent", NPC.Role.REALTY_AGENT, Vector3(-34.61, 0.15, -5.36), 0.28,
 		"#d8d3c6", "#35383e", Vector3(0.99, 0.98, 0.98))
-	_staff("ClothingClerk", NPC.Role.BOUTIQUE_CLERK, Vector3(13.45, 0.15, -3.76), 0.10,
+	_staff("ClothingClerk", NPC.Role.BOUTIQUE_CLERK, Vector3(13.45, 0.15, -5.36), 0.10,
 		"#45413d", "#393736", Vector3(0.94, 0.96, 0.97))
-	_staff("NoodleOwner", NPC.Role.NOODLE_OWNER, Vector3(-7.45, 0.216, -5.83), 0.05,
+	_staff("NoodleOwner", NPC.Role.NOODLE_OWNER, Vector3(-7.45, 0.216, -7.43), 0.05,
 		"#746d63", "#4e4b45", Vector3(1.03, 0.98, 1.01))
-	_staff("DumplingOwner", NPC.Role.VENDOR, Vector3(7.80, 0.22, -5.65), 0.02,
+	_staff("DumplingOwner", NPC.Role.VENDOR, Vector3(7.80, 0.22, -7.25), 0.02,
 		"#8c6d63", "#4c4a48", Vector3(0.96, 0.95, 0.96))
-	_staff("RiceBowlOwner", NPC.Role.NOODLE_OWNER, Vector3(41.00, 0.22, -5.65), -0.04,
+	_staff("RiceBowlOwner", NPC.Role.NOODLE_OWNER, Vector3(41.00, 0.22, -7.25), -0.04,
 		"#646d70", "#494d4c", Vector3(1.00, 0.97, 0.99))
-	_staff("GrainOilOwner", NPC.Role.NOODLE_OWNER, Vector3(85.55, 0.17, -33.30), PI * 0.5,
+	_staff("GrainOilOwner", NPC.Role.NOODLE_OWNER, Vector3(87.15, 0.17, -36.80), PI * 0.5,
 		"#7c7361", "#4b4b48", Vector3(0.99, 0.96, 0.99))
-	_staff("BungalowGrainOwner", NPC.Role.NOODLE_OWNER, Vector3(104.55, 0.17, -5.45), 0.0,
+	_staff("BungalowGrainOwner", NPC.Role.NOODLE_OWNER, Vector3(108.95, 0.17, -7.05), 0.0,
 		"#6e7063", "#4e4c46", Vector3(0.98, 0.96, 0.98))
-	_staff("VegShopOwner", NPC.Role.VENDOR, Vector3(70.82, 0.17, -14.70), 0.0,
+	_staff("VegShopOwner", NPC.Role.VENDOR, Vector3(72.42, 0.17, -18.20), 0.0,
 		"#5c6f59", "#494b4a", Vector3(0.95, 0.94, 0.96))
-	_staff("FishShopOwner", NPC.Role.NOODLE_OWNER, Vector3(75.56, 0.17, -14.75), 0.0,
+	_staff("FishShopOwner", NPC.Role.NOODLE_OWNER, Vector3(77.16, 0.17, -18.25), 0.0,
 		"#4d606c", "#3e4246", Vector3(1.01, 0.97, 0.99))
-	_staff("LaneGroceryOwner", NPC.Role.NOODLE_OWNER, Vector3(79.75, 0.17, -14.65), 0.0,
+	_staff("LaneGroceryOwner", NPC.Role.NOODLE_OWNER, Vector3(81.35, 0.17, -18.15), 0.0,
 		"#7e7262", "#4a4c4f", Vector3(0.97, 0.96, 0.98))
 	_staff("RoastCartVendor", NPC.Role.VENDOR, Furniture.ROAST_CART + Vector3(-0.81, 0, -0.83), -0.11,
 		"#766074", "#665a56", Vector3(0.97, 0.87, 0.98))
@@ -87,9 +91,9 @@ func populate(furniture: Furniture, clear_ground: Callable, ground_height: Calla
 	_chess_players()
 	_wenming_people()
 
-	var north := _sidewalk_route(-2.81, Vector2i(-14, -7))
-	var north_return := _sidewalk_route(-3.85, Vector2i(-14, -7), north)
-	var south := _sidewalk_route(11.66, Vector2i(38, 49))
+	var north := _sidewalk_route(-3.35, Vector2i(-20, -8))
+	var north_return := _sidewalk_route(-4.85, Vector2i(-20, -8), north)
+	var south := _sidewalk_route(12.25, Vector2i(39, 55))
 	if north.get_point_count() > 1:
 		for i in range(7):
 			_pedestrian(north, 0.048 + i * 0.143, i if i < 5 else i + 8, 1.54 + (i % 3) * 0.09)
@@ -203,9 +207,9 @@ func _village_people() -> void:
 			"#827b73" if side < 0.0 else "#65716e", "#4f514f", Vector3.ONE)
 
 	var lane := Curve2D.new()
-	for at: Vector2 in [Vector2(88.25, -6.6), Vector2(88.25, -37.6), Vector2(88.6, -39.2),
-			Vector2(89.85, -39.2), Vector2(90.44, -37.6), Vector2(90.44, -6.6),
-			Vector2(90.04, -5.43), Vector2(88.66, -5.43), Vector2(88.25, -6.6)]:
+	for at: Vector2 in [Vector2(91.25, -8.2), Vector2(91.25, -41.1), Vector2(91.6, -42.7),
+			Vector2(92.85, -42.7), Vector2(93.44, -41.1), Vector2(93.44, -8.2),
+			Vector2(93.04, -7.03), Vector2(91.66, -7.03), Vector2(91.25, -8.2)]:
 		lane.add_point(at)
 	for i in range(4):
 		_pedestrian(lane, 0.13 + i * 0.238, 24 + i, 1.20 + i * 0.067)
@@ -242,16 +246,16 @@ func _village_people() -> void:
 				"#4e504f", Vector3.ONE)
 	var north_bungalow_loop := Curve2D.new()
 	for at: Vector2 in [
-		Vector2(65.5, -2.55), Vector2(107.8, -2.55), Vector2(108.8, -2.85),
-		Vector2(107.8, -3.15), Vector2(65.5, -3.15), Vector2(64.6, -2.85), Vector2(65.5, -2.55)
+		Vector2(67.1, -3.55), Vector2(112.2, -3.55), Vector2(113.2, -3.95),
+		Vector2(112.2, -4.35), Vector2(67.1, -4.35), Vector2(66.2, -3.95), Vector2(67.1, -3.55)
 	]:
 		north_bungalow_loop.add_point(at)
 	for i in range(4):
 		_pedestrian(north_bungalow_loop, 0.08 + i * 0.245, 28 + i, 1.28 + (i % 3) * 0.09)
 	var south_bungalow_loop := Curve2D.new()
 	for at: Vector2 in [
-		Vector2(87.6, 11.45), Vector2(108.6, 11.45), Vector2(109.4, 11.85),
-		Vector2(108.6, 12.25), Vector2(87.6, 12.25), Vector2(86.8, 11.85), Vector2(87.6, 11.45)
+		Vector2(92.0, 12.25), Vector2(113.0, 12.25), Vector2(113.8, 12.75),
+		Vector2(113.0, 13.25), Vector2(92.0, 13.25), Vector2(91.2, 12.75), Vector2(92.0, 12.25)
 	]:
 		south_bungalow_loop.add_point(at)
 	for i in range(3):
@@ -268,24 +272,131 @@ func _chess_players() -> void:
 
 func _wenming_people() -> void:
 	# 听风花语花店店员（10:00-22:00）：开门走出门口，在三层花架旁忙碌打理花束
-	_staff("WenmingFlorist", NPC.Role.FLORIST, Vector3(-12.16, 0.15, 31.28), 0.72,
+	_staff("WenmingFlorist", NPC.Role.FLORIST, Vector3(-12.16, 0.15, 33.88), 0.72,
 		"#ddd6c7", "#48494b", Vector3(0.92, 0.96, 0.94))
 	# 正宗川渝桥洞火锅迎客店员（10:00-02:00）：开门站在主拱门外迎客
-	_staff("WenmingHotpotStaff", NPC.Role.NOODLE_OWNER, Vector3(-26.20, 0.15, 30.90), 0.0,
+	_staff("WenmingHotpotStaff", NPC.Role.NOODLE_OWNER, Vector3(-24.90, 0.15, 33.52), -0.22,
 		"#6d423e", "#3c3d40", Vector3(0.99, 0.97, 0.98))
 	# 淮扬楼迎宾（10:00-24:00）：开门站在门旁迎客
-	_staff("WenmingHuaiyangHost", NPC.Role.BOUTIQUE_CLERK, Vector3(11.45, 0.15, 30.90), -0.15,
+	_staff("WenmingHuaiyangHost", NPC.Role.BOUTIQUE_CLERK, Vector3(11.45, 0.15, 33.50), -0.15,
 		"#6c4045", "#383a3e", Vector3(0.92, 0.96, 0.94))
 	# Bread Show 面包房店内店员（10:00-21:00）：站在店内展柜后，门口不站人
-	_staff("WenmingBakeryClerk", NPC.Role.BOUTIQUE_CLERK, Vector3(-2.20, 0.24, 28.50), 0.0,
+	_staff("WenmingBakeryClerk", NPC.Role.BOUTIQUE_CLERK, Vector3(-2.20, 0.24, 31.10), 0.0,
 		"#dfd6c5", "#4c4a47", Vector3(0.91, 0.95, 0.94))
 	# vivo / OPPO 手机专卖店内店员（10:00-22:00）：站在店内展台旁，门口不站人
-	_staff("WenmingPhoneClerk", NPC.Role.REALTY_AGENT, Vector3(24.55, 0.24, 28.05), -0.15,
+	_staff("WenmingPhoneClerk", NPC.Role.REALTY_AGENT, Vector3(24.55, 0.24, 30.65), -0.15,
 		"#e0ddd5", "#363b42", Vector3(0.99, 0.98, 0.98))
 	# Lucky coffee 咖啡店内咖啡师（10:00-24:00）：站在店内吧台后，门口不站人
-	_staff("WenmingBarista", NPC.Role.NOODLE_OWNER, Vector3(31.55, 0.24, 27.30), 0.0,
+	_staff("WenmingBarista", NPC.Role.NOODLE_OWNER, Vector3(31.55, 0.24, 29.90), 0.0,
 		"#dad3c5", "#3d3b39", Vector3(0.96, 0.97, 0.97))
+	# 正宗川渝桥洞火锅随机堂食客人（按桌成组随时段、天数及每次开局随机入座）
+	_populate_hotpot_diners()
 	# 深夜食堂（12:00-02:00）：门口不设店员，直接靠近店门交互进入堂食
+
+
+func _populate_hotpot_diners() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(Vector2i(_session_diner_seed, 48219))
+	var jackets := ["#8d3f39", "#3c5f7a", "#cdc2ae", "#6f5342", "#4b6656", "#a8663a", "#6e4e68", "#474c54", "#b88446", "#837268"]
+	var trousers_cols := ["#373a42", "#484540", "#2f363d", "#554b44", "#3d4240"]
+	var skin_cols := ["#b89b82", "#ae8b72", "#a98776", "#b59b88"]
+	var hair_cols := ["#272320", "#352e29", "#463932", "#52443b"]
+	var men_models := [NPC.Avatar.Model.MAN_1, NPC.Avatar.Model.MAN_2, NPC.Avatar.Model.MAN_3]
+	var women_models := [NPC.Avatar.Model.WOMAN_1, NPC.Avatar.Model.WOMAN_2, NPC.Avatar.Model.WOMAN_3]
+	var seat_offsets: Array[Array] = [
+		[Vector3(0.0, 0.0, -0.72), 0.0],
+		[Vector3(0.0, 0.0, 0.72), PI],
+		[Vector3(-0.96, 0.0, 0.0), PI * 0.5],
+		[Vector3(0.96, 0.0, 0.0), -PI * 0.5],
+	]
+	_hotpot_table_groups.clear()
+	hotpot_diners.clear()
+	for ti in range(Layout.HOTPOT_TABLES.size()):
+		var t2 := Layout.HOTPOT_TABLES[ti]
+		var group: Array[NPC] = []
+		for si in range(seat_offsets.size()):
+			var off: Vector3 = seat_offsets[si][0]
+			var yaw := float(seat_offsets[si][1]) + rng.randf_range(-0.08, 0.08)
+			var d := NPC.new()
+			d.name = "HotpotDiner_%d_%d" % [ti, si]
+			d.role = NPC.Role.DINER
+			var is_woman := rng.randf() < 0.48
+			d.young_woman = is_woman
+			d.long_hair = is_woman
+			d.tied_hair = is_woman and rng.randf() < 0.45
+			d.avatar_model = women_models[rng.randi() % women_models.size()] if is_woman else men_models[rng.randi() % men_models.size()]
+			d.avatar_age = NPC.Avatar.Age.YOUNG_ADULT if rng.randf() < 0.65 else NPC.Avatar.Age.MIDDLE_AGED
+			d.outfit = jackets[rng.randi() % jackets.size()]
+			d.trousers = trousers_cols[rng.randi() % trousers_cols.size()]
+			d.skin_color = skin_cols[rng.randi() % skin_cols.size()]
+			d.hair_color = hair_cols[rng.randi() % hair_cols.size()]
+			d.position = Vector3(t2.x + off.x, 0.24, t2.y + off.z)
+			d.rotation.y = yaw
+			d.scale = Vector3(0.95, 0.94, 0.95) if is_woman else Vector3(0.98, 0.97, 0.98)
+			d.phase = rng.randf()
+			add_child(d)
+			d.work(hotpot_diners.size() * 0.93)
+			clerks.append(d)
+			hotpot_diners.append(d)
+			group.append(d)
+		_hotpot_table_groups.append(group)
+	update_hotpot_diners(true, 14.0, 1, true)
+
+
+func update_hotpot_diners(is_open: bool, hour: float, day: int = 1, force_reroll: bool = false) -> void:
+	if _hotpot_table_groups.is_empty():
+		return
+	if not is_open:
+		_last_diner_roll_key = -1
+		for d: NPC in hotpot_diners:
+			d.visible = false
+		return
+	var h := fposmod(hour, 24.0)
+	var rush_bucket := 0
+	var fill_prob := 0.55
+	if (h >= 11.5 and h < 14.5) or (h >= 17.5 or h < 0.5):
+		rush_bucket = 2
+		fill_prob = 0.85
+	elif h >= 0.5 and h < 2.0:
+		rush_bucket = 1
+		fill_prob = 0.62
+	var roll_key := day * 10 + rush_bucket
+	if not force_reroll and roll_key == _last_diner_roll_key:
+		return
+	_last_diner_roll_key = roll_key
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(Vector3i(_session_diner_seed, day, rush_bucket))
+	var any_shown := false
+	for ti in range(_hotpot_table_groups.size()):
+		var group: Array = _hotpot_table_groups[ti]
+		var table_busy := rng.randf() < fill_prob
+		if not table_busy:
+			for d: NPC in group:
+				(d as NPC).visible = false
+			continue
+		var party_size := rng.randi_range(2, 4)
+		var order := [0, 1, 2, 3]
+		# Keep at least N/S pair prominent and randomize additional side diners
+		if rng.randf() < 0.5:
+			var tmp: int = order[0]
+			order[0] = order[1]
+			order[1] = tmp
+		if rng.randf() < 0.5:
+			var tmp2: int = order[2]
+			order[2] = order[3]
+			order[3] = tmp2
+		for idx in range(order.size()):
+			var seat_i: int = order[idx]
+			var diner := group[seat_i] as NPC
+			diner.visible = idx < party_size
+			if diner.visible:
+				any_shown = true
+	# Guarantee at least two lively window tables visible during open hours
+	if not any_shown and _hotpot_table_groups.size() >= 3:
+		(_hotpot_table_groups[0][0] as NPC).visible = true
+		(_hotpot_table_groups[0][1] as NPC).visible = true
+		(_hotpot_table_groups[2][0] as NPC).visible = true
+		(_hotpot_table_groups[2][1] as NPC).visible = true
 
 
 func _sidewalk_route(desired_z: float, rows: Vector2i, opposing: Curve2D = null) -> Curve2D:

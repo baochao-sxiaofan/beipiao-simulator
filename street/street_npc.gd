@@ -303,6 +303,7 @@ func _build_leaflets() -> void:
 	title.font_size = 40
 	title.outline_size = 0
 	title.pixel_size = 0.00077
+	title.shaded = true
 	title.modulate = Color("#f2e8d1")
 	title.position = Vector3(0, 0.062, 0.018)
 	prop.add_child(title)
@@ -346,7 +347,9 @@ func _build_qiao_ya_phone() -> void:
 
 
 func work(time: float) -> void:
-	body.position.y = HIP_HEIGHT - 0.005 + sin(time * 2.0) * 0.005
+	var idle_breath := sin(time * 1.85)
+	body.position.y = HIP_HEIGHT - 0.005 + idle_breath * 0.003
+	torso_euler = Vector3(0.016 + idle_breath * 0.015, sin(time * 0.55) * 0.025, 0.0)
 	match role:
 		Role.TEA_CLERK:
 			var cycle := fposmod(time, 4.3)

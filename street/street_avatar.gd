@@ -174,7 +174,7 @@ func follow(body: Node3D, head: Node3D, ankles: Array[Node3D], elbows: Array[Nod
 	var parent_id := hips_id
 	var parent_pose := pelvis
 	var chest_basis := body_pose.basis
-	var spine_weights: Array[float] = [0.28, 0.36, 0.36]
+	var spine_weights: Array[float] = [0.24, 0.34, 0.42]
 	for s_idx in range(spine_ids.size()):
 		var sid := spine_ids[s_idx]
 		var w: float = spine_weights[s_idx] if s_idx < spine_weights.size() else 0.0
@@ -219,11 +219,13 @@ func follow(body: Node3D, head: Node3D, ankles: Array[Node3D], elbows: Array[Nod
 		var clav_id := clavicle_ids[i]
 		if clav_id >= 0:
 			var side_sign := -1.0 if i == 0 else 1.0
-			var arm_fwd := clampf((chest_basis.transposed() * (elbow.origin - driver_shoulder)).z / 0.25, -1.0, 1.0)
-			# Compensate for T-pose rest clavicles so outer shoulders slope naturally down from the neck.
-			var roll := -side_sign * 0.26 if lower_clavicles else 0.0
-			var drop := -0.010 if lower_clavicles else 0.0
-			var clav_local := Basis.from_euler(Vector3(0.0, -side_sign * arm_fwd * 0.10 * gait_blend, roll))
+			var arm_rel := chest_basis.transposed() * (elbow.origin - driver_shoulder)
+			var arm_fwd := clampf(arm_rel.z / 0.25, -1.0, 1.0)
+			var arm_elev := clampf((arm_rel.y + 0.18) / 0.28, 0.0, 1.0)
+			# Compensate for T-pose rest clavicles & add anatomical scapular elevation + protraction.
+			var roll := (-side_sign * 0.26 if lower_clavicles else 0.0) - side_sign * arm_elev * 0.15
+			var drop := (-0.010 if lower_clavicles else 0.0) + arm_elev * 0.014
+			var clav_local := Basis.from_euler(Vector3(0.0, -side_sign * arm_fwd * 0.12, roll))
 			var cl_offset := rest[spine_top_id].basis.inverse() * (rest[clav_id].origin - rest[spine_top_id].origin)
 			_set_pose(clav_id, Transform3D(chest_basis * clav_local * rest[clav_id].basis,
 				spine_top_pose.origin + spine_top_pose.basis * cl_offset + chest_basis.y * drop))

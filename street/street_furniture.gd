@@ -27,14 +27,18 @@ func _ready() -> void:
 		"window": ink("GateGlass", Color("#61706b"), 4, 0.19),
 		"blue": ink("TransitBlue", Color("#405d77"), 5, 0.17),
 		"red": ink("BarrierRed", Color("#ac5546"), 5, 0.15),
-		"wood": ink("BenchWood", Color("#9e7757"), 5, 0.26),
-		"trunk": ink("TreeBark", Color("#7b7362"), 5, 0.40),
+		"wood": ink("BenchWood", Color("#8a6648"), 5, 0.28),
+		"trunk": ink("TreeBark", Color("#787061"), 16, 0.40),
 		"rubber": ink("Rubber", Color("#41423f"), 0, 0.27),
-		"hub": ink("WheelHubs", Color("#999b98"), 9)
+		"hub": ink("WheelHubs", Color("#999b98"), 9),
+		"bin_blue": ink("StreetBinBlue", Color("#3a5a78"), 5, 0.22),
+		"bin_green": ink("StreetBinGreen", Color("#3b5d47"), 5, 0.22),
+		"rail": ink("StreetBollardRed", Color("#b8332a"), 5, 0.16),
+		"bollard_band": ink("StreetBollardWhiteBand", Color("#eceae2"), 0, 0.10)
 	}
 	_road_and_courtyard()
 	_gate()
-	_bus_stop(-24.85, 10.48)
+	_bus_stop(-24.85, 11.40)
 	_plantings()
 	_parked_vehicles()
 	_courtyard_amenities()
@@ -44,60 +48,136 @@ func _ready() -> void:
 	_far_side_context()
 
 
+func _add_ground_slab(chunks: Dictionary, x0: float, x1: float, y0: float, y1: float, z0: float, z1: float, key: String) -> void:
+	const CHUNK_W := 16.0
+	var ci0 := floori(x0 / CHUNK_W)
+	var ci1 := ceili(x1 / CHUNK_W) - 1
+	for ci in range(ci0, ci1 + 1):
+		var sx0 := maxf(x0, float(ci) * CHUNK_W)
+		var sx1 := minf(x1, float(ci + 1) * CHUNK_W)
+		if sx1 - sx0 <= 0.002:
+			continue
+		if not chunks.has(ci):
+			chunks[ci] = []
+		(chunks[ci] as Array).append([sx0, sx1, y0, y1, z0, z1, key])
+
+
+func _add_curb_slab(curb_chunks: Dictionary, x0: float, x1: float, cross_min: float, cross_max: float,
+		y_bot: float, y_top: float, road_side_sign: float, ramp_start: bool = false,
+		ramp_end: bool = false, warn_key: String = "", dark_key: String = "") -> void:
+	const CHUNK_W := 16.0
+	var ci0 := floori(x0 / CHUNK_W)
+	var ci1 := ceili(x1 / CHUNK_W) - 1
+	for ci in range(ci0, ci1 + 1):
+		var sx0 := maxf(x0, float(ci) * CHUNK_W)
+		var sx1 := minf(x1, float(ci + 1) * CHUNK_W)
+		if sx1 - sx0 <= 0.02:
+			continue
+		if not curb_chunks.has(ci):
+			curb_chunks[ci] = []
+		(curb_chunks[ci] as Array).append([
+			sx0, sx1, cross_min, cross_max, y_bot, y_top, road_side_sign,
+			ramp_start, ramp_end, x0, x1, warn_key, dark_key
+		])
+
+
 func _road_and_courtyard() -> void:
-	begin_section(self, "RoadCurbsAndCourtyard")
+	var chunks: Dictionary = {}
+	var curb_chunks: Dictionary = {}
 	var west_end := Layout.ROAD_END_WEST
 	var wr_w := Layout.WEST_ROAD_WEST
 	var wr_e := Layout.WEST_ROAD_EAST
-	span(west_end - 4.0, Layout.ROAD_END_EAST + 5.0, -0.40, -0.09,
+	_add_ground_slab(chunks, west_end - 4.0, Layout.ROAD_END_EAST + 5.0, -0.40, -0.09,
 		Layout.BRANCH_END_NORTH - 5.0, Layout.RIVER_NORTH_EDGE, tones.grit)
-	span(west_end - 4.0, Layout.ROAD_END_EAST + 5.0, -0.40, -0.09,
+	_add_ground_slab(chunks, west_end - 4.0, Layout.ROAD_END_EAST + 5.0, -0.40, -0.09,
 		Layout.RIVER_SOUTH_EDGE, Layout.BRANCH_END_SOUTH + 5.0, tones.grit)
-	span(Layout.JUNCTION_WEST - 2.42, Layout.ROAD_END_EAST + 5.0, -0.40, -0.09,
+	_add_ground_slab(chunks, Layout.JUNCTION_WEST - 2.42, Layout.ROAD_END_EAST + 5.0, -0.40, -0.09,
 		Layout.RIVER_NORTH_EDGE, Layout.RIVER_SOUTH_EDGE, tones.grit)
 	var north := Layout.ROAD_NORTH_EDGE
 	var south := Layout.ROAD_SOUTH_EDGE
 	var gate := Layout.DRIVEWAY_HALF_WIDTH
 	var walk_back := Layout.SIDEWALK_BACK_EDGE
-	span(west_end, Layout.ROAD_END_EAST, -0.15, 0.00, north, south, tones.road)
+	_add_ground_slab(chunks, west_end, Layout.ROAD_END_EAST, -0.15, 0.00, north, south, tones.road)
 	# The pavers end at the old residential lanes. Their forecourts are poured concrete.
 	var east := Layout.JUNCTION_EAST
 	var road_end := Layout.ROAD_END_EAST
-	var village_north := 64.15
-	var village_south := 87.0
+	var village_north := 65.75
+	var village_south := 90.00
 	var south_walk := [Vector2(west_end, wr_w), Vector2(wr_e, Layout.JUNCTION_WEST), Vector2(east, village_south)]
-	var north_walk := [Vector2(west_end, wr_w), Vector2(wr_e + 4.20, -gate), Vector2(gate, Layout.JUNCTION_WEST), Vector2(east, village_north)]
+	var north_walk := [Vector2(west_end, wr_w), Vector2(wr_e + 5.80, -gate), Vector2(gate, Layout.JUNCTION_WEST), Vector2(east, village_north)]
 	for side in south_walk:
-		span(side.x, side.y, -0.07, 0.15, south, 14.25, tones.paving)
+		_add_ground_slab(chunks, side.x, side.y, -0.07, 0.15, south, 15.85, tones.paving)
 	for side in north_walk:
-		span(side.x, side.y, -0.06, 0.15, walk_back, north, tones.paving)
+		_add_ground_slab(chunks, side.x, side.y, -0.06, 0.15, walk_back, north, tones.paving)
 	var village_road := Layout.VILLAGE_ROAD
 	for side: Vector2 in [Vector2(village_north, village_road.position.x), Vector2(village_road.end.x, road_end)]:
-		span(side.x, side.y, -0.06, 0.15, walk_back, north - 1.12, tones.village_walk)
-		span(side.x, side.y, -0.06, 0.15, north - 1.12, north, tones.paving)
-		span(side.x, side.y, 0.015, 0.157, north - 0.22, north, tones.curb)
-	span(village_south, road_end, -0.07, 0.15, south, south + 1.36, tones.paving)
-	span(village_south, road_end, -0.07, 0.15, south + 1.36, 14.25, tones.village_walk)
-	for x: float in [67.7, 71.48, 75.06, 79.86, 84.30, 95.43, 100.19, 104.52, 109.11, 113.7, 118.0, 122.84, 127.26]:
-		span(x, x + 0.018, 0.15, 0.152, walk_back, north - 1.12, tones.village_joint)
-	for side in [Vector2(west_end, wr_w), Vector2(wr_e, Layout.JUNCTION_WEST), Vector2(east, road_end)]:
-		span(side.x, side.y, 0.015, 0.157, south, south + 0.20, tones.curb)
-	for side in [north_walk[0], north_walk[1], north_walk[2], north_walk[3]]:
-		span(side.x, side.y, 0.015, 0.157, north - 0.22, north, tones.curb)
-	# Expanded 兴华小区 four-building courtyard concrete apron, central axis, and green strips
-	span(-gate, gate, -0.08, 0.069, -38.5, north + 0.006, tones.court)
-	span(-45.5, 45.5, -0.08, 0.071, -26.8, -16.4, tones.court)
-	span(-42.0, -7.2, -0.02, 0.085, -26.2, -24.6, tones.garden)
-	span(7.2, 42.0, -0.02, 0.085, -26.2, -24.6, tones.garden)
-	for i in range(340):
-		var x := -112.0 + i * 0.69
-		var in_west_junc := x >= wr_w and x <= wr_e
-		if not in_west_junc and (x < Layout.JUNCTION_WEST or x > Layout.JUNCTION_EAST):
-			block(Vector3(x, 0.160, south + 0.08), Vector3(0.019, 0.009, 0.22), tones.metal)
-			if x > wr_e + 4.20 and absf(x) > gate and (x < village_road.position.x or x > village_road.end.x):
-				block(Vector3(x, 0.160, north - 0.10), Vector3(0.019, 0.009, 0.20), tones.metal)
-	for i in range(82):
-		var x := -114.0 + i * 3.0
+		_add_ground_slab(chunks, side.x, side.y, -0.06, 0.15, walk_back - 0.35, north - 1.12, tones.village_walk)
+		_add_ground_slab(chunks, side.x, side.y, -0.06, 0.15, north - 1.12, north, tones.paving)
+		_add_curb_slab(curb_chunks, side.x, side.y, north - 0.22, north, 0.015, 0.160, 1.0,
+			side.x > 80.0, side.y < 92.0, tones.yellow, tones.black)
+	_add_ground_slab(chunks, village_south, road_end, -0.07, 0.15, south, south + 1.36, tones.paving)
+	_add_ground_slab(chunks, village_south, road_end, -0.07, 0.15, south + 1.36, 15.85, tones.village_walk)
+	for x: float in [69.3, 73.08, 76.66, 81.46, 85.90, 99.83, 104.59, 108.92, 113.51, 118.1, 122.4, 127.24, 131.66]:
+		_add_ground_slab(chunks, x, x + 0.018, 0.15, 0.152, walk_back - 0.35, north - 1.12, tones.village_joint)
+	for side_idx in range(3):
+		var side: Vector2 = [Vector2(west_end, wr_w), Vector2(wr_e, Layout.JUNCTION_WEST), Vector2(east, road_end)][side_idx]
+		_add_curb_slab(curb_chunks, side.x, side.y, south, south + 0.20, 0.015, 0.160, -1.0,
+			side_idx > 0, side_idx < 2, tones.yellow, tones.black)
+	for n_idx in range(4):
+		var side: Vector2 = north_walk[n_idx]
+		var r_s := n_idx in [1, 2, 3]
+		var r_e := n_idx in [0, 1, 2]
+		var w_k: String = tones.yellow if n_idx in [1, 2] else ""
+		_add_curb_slab(curb_chunks, side.x, side.y, north - 0.22, north, 0.015, 0.160, 1.0,
+			r_s, r_e, w_k, tones.black)
+	# Expanded 兴华小区 four-building courtyard concrete apron, central axis, and green strips (shifted -1.60m Z)
+	_add_ground_slab(chunks, -gate, gate, -0.08, 0.069, -40.1, north + 0.006, tones.court)
+	_add_ground_slab(chunks, -45.5, 45.5, -0.08, 0.071, -28.4, -18.0, tones.court)
+	_add_ground_slab(chunks, -42.0, -7.2, -0.02, 0.085, -27.8, -26.2, tones.garden)
+	_add_ground_slab(chunks, 7.2, 42.0, -0.02, 0.085, -27.8, -26.2, tones.garden)
+	for ci in chunks:
+		begin_section(self, "GroundChunk_%d" % int(ci))
+		for s in chunks[ci]:
+			span(float(s[0]), float(s[1]), float(s[2]), float(s[3]), float(s[4]), float(s[5]), String(s[6]))
+		if curb_chunks.has(ci):
+			for c in curb_chunks[ci]:
+				emit_curb_run(float(c[0]), float(c[1]), float(c[2]), float(c[3]),
+					float(c[4]), float(c[5]), float(c[6]), true, tones.curb,
+					bool(c[7]), bool(c[8]), float(c[9]), float(c[10]),
+					String(c[11]), String(c[12]))
+		finish_section()
+	begin_section(self, "RoadCurbsAndCourtyard")
+	# Stone driveway & zebra-crossing corner bollards anchoring curb ends
+	for bx: float in [-gate - 0.36, gate + 0.36, -12.35, -8.85]:
+		var bz := north - 0.34
+		var b_post := CylinderMesh.new()
+		b_post.top_radius = 0.068
+		b_post.bottom_radius = 0.082
+		b_post.height = 0.62
+		b_post.radial_segments = 12
+		primitive(b_post, Vector3(bx, 0.15 + 0.31, bz), tones.curb)
+		tube(Vector3(bx, 0.15 + 0.47, bz), Vector3(bx, 0.15 + 0.53, bz), 0.145, tones.yellow)
+		solid(bx - 0.11, bx + 0.11, bz - 0.11, bz + 0.11)
+	for north_run: Vector2 in [
+		Vector2(-81.5, -14.8),
+		Vector2(-8.2, -5.2),
+		Vector2(5.2, 21.0),
+		Vector2(24.2, 46.5),
+		Vector2(east + 0.5, 65.3),
+		Vector2(98.2, 134.0)
+	]:
+		build_guardrail_run(north_run.x, north_run.y, north - 0.14, tones.rail, tones.black, tones.bollard_band, 0.15)
+	for south_run: Vector2 in [
+		Vector2(-85.0, -28.4),
+		Vector2(-21.2, -13.0),
+		Vector2(-8.2, 18.0),
+		Vector2(21.2, 46.5),
+		Vector2(east + 0.5, 65.3),
+		Vector2(98.2, 134.0)
+	]:
+		build_guardrail_run(south_run.x, south_run.y, south + 0.14, tones.rail, tones.black, tones.bollard_band, 0.15)
+	for i in range(85):
+		var x := -116.0 + i * 3.0
 		var in_west_junc := x >= wr_w - 2.2 and x <= wr_e + 2.2
 		if not in_west_junc and (x < Layout.CROSSING_WEST - 2.75 or x > Layout.CROSSING_EAST + 2.75):
 			block(Vector3(x, 0.008, (south + north) * 0.5), Vector3(1.60, 0.015, 0.102), tones.yellow)
@@ -121,29 +201,32 @@ func _road_and_courtyard() -> void:
 		primitive(cover, Vector3(x, 0.012, 2.31), tones.metal)
 		for i in range(8):
 			block(Vector3(x - 0.20 + i * 0.056, 0.023, 2.31), Vector3(0.018, 0.009, 0.44), tones.black)
-	span(-89.0, -10.7, 0.147, 0.163, 12.95, 13.145, tones.yellow)
-	span(-9.0, 43.6, 0.147, 0.163, 12.95, 13.145, tones.yellow)
+	span(-89.0, -10.7, 0.147, 0.163, 14.55, 14.745, tones.yellow)
+	span(-9.0, 43.6, 0.147, 0.163, 14.55, 14.745, tones.yellow)
 	# Courtyard parking lines tucked neatly along the 1号/2号楼 rear curb
 	for i in range(10):
 		var x := -34.0 + i * 5.25
 		if absf(x) < 6.5:
 			continue
-		span(x, x + 0.054, 0.077, 0.087, -21.0, -17.8, tones.paper)
+		span(x, x + 0.054, 0.077, 0.087, -22.6, -19.4, tones.paper)
 	finish_section()
 
 
 func _drain(at: Vector3) -> void:
-	block(at, Vector3(0.48, 0.022, 0.33), tones.black)
-	for i in range(6):
-		block(at + Vector3(-0.175 + i * 0.071, 0.018, 0.0), Vector3(0.027, 0.017, 0.27), tones.metal)
+	# Recessed granite catch-basin rim + iron frame + 7 cast-iron drainage ribs
+	block(at - Vector3(0, 0.004, 0), Vector3(0.58, 0.014, 0.42), tones.curb)
+	block(at, Vector3(0.49, 0.022, 0.34), tones.black)
+	for i in range(7):
+		block(at + Vector3(-0.185 + i * 0.062, 0.017, 0.0), Vector3(0.024, 0.018, 0.28), tones.metal)
+	block(at + Vector3(0.0, 0.017, 0.0), Vector3(0.42, 0.016, 0.024), tones.metal)
 
 
 func _gate() -> void:
 	begin_section(self, "XinghuaCompoundEntrance")
-	var z := -5.12
+	var z := -6.72
 	for x in [-4.56, 4.51]:
-		block(Vector3(x, 1.33, z), Vector3(0.64, 2.66, 0.78), tones.cream)
-		block(Vector3(x, 2.65, z), Vector3(0.75, 0.145, 0.89), tones.curb)
+		rounded_block(Vector3(x, 1.33, z), Vector3(0.64, 2.66, 0.78), 0.026, tones.cream)
+		rounded_block(Vector3(x, 2.65, z), Vector3(0.75, 0.145, 0.89), 0.024, tones.curb)
 		solid(x - 0.37, x + 0.37, z - 0.41, z + 0.42)
 	text_front("兴\n华\n小\n区", Vector3(-4.56, 1.40, z + 0.405), 0.285, Color("#733f35"))
 	for i in range(5):
@@ -153,25 +236,25 @@ func _gate() -> void:
 		bar(Vector3(x, 0.22, depth), Vector3(x + 0.29, 1.44, depth - 0.035), 0.031, tones.metal)
 		bar(Vector3(x, 1.42, depth), Vector3(x + 0.29, 0.24, depth - 0.035), 0.031, tones.metal)
 	solid(-4.16, -2.57, z - 0.14, z + 0.13)
-	span(2.15, 4.04, 0.10, 2.27, -9.05, -7.14, tones.cream)
-	span(2.05, 4.14, 2.25, 2.41, -9.22, -7.02, tones.metal)
-	span(2.34, 3.87, 0.91, 1.96, -7.139, -7.107, tones.window)
-	span(2.14, 2.166, 0.92, 1.92, -8.85, -7.35, tones.window)
-	block(Vector3(3.05, 1.46, -7.080), Vector3(0.046, 1.04, 0.043), tones.metal)
-	block(Vector3(3.05, 1.46, -7.073), Vector3(1.62, 0.040, 0.045), tones.metal)
-	solid(2.10, 4.10, -9.07, -7.10)
-	block(Vector3(1.72, 0.50, -6.87), Vector3(0.31, 0.83, 0.37), tones.yellow)
-	var barrier_base := Vector3(1.70, 1.01, -6.90)
+	span(2.15, 4.04, 0.10, 2.27, -10.65, -8.74, tones.cream)
+	span(2.05, 4.14, 2.25, 2.41, -10.82, -8.62, tones.metal)
+	span(2.34, 3.87, 0.91, 1.96, -8.739, -8.707, tones.window)
+	span(2.14, 2.166, 0.92, 1.92, -10.45, -8.95, tones.window)
+	block(Vector3(3.05, 1.46, -8.680), Vector3(0.046, 1.04, 0.043), tones.metal)
+	block(Vector3(3.05, 1.46, -8.673), Vector3(1.62, 0.040, 0.045), tones.metal)
+	solid(2.10, 4.10, -10.67, -8.70)
+	rounded_block(Vector3(1.72, 0.50, -8.47), Vector3(0.31, 0.83, 0.37), 0.028, tones.yellow)
+	var barrier_base := Vector3(1.70, 1.01, -8.50)
 	var barrier_dir := Vector3(-0.60, 0.80, 0.0)
 	for i in range(8):
 		bar(barrier_base + barrier_dir * (i * 0.48), barrier_base + barrier_dir * ((i + 1) * 0.48),
 			0.078, tones.paper if i % 2 == 0 else tones.red)
 	for i in range(13):
-		block(Vector3(-2.6 + i * 0.34, 0.09, -5.82), Vector3(0.33, 0.048, 0.19),
+		block(Vector3(-2.6 + i * 0.34, 0.09, -7.42), Vector3(0.33, 0.048, 0.19),
 			tones.yellow if i % 2 == 0 else tones.black)
 	for i in range(7):
-		block(Vector3(4.14, 0.52, -5.32 - i * 0.25), Vector3(0.027, 0.75, 0.029), tones.black)
-	bar(Vector3(4.14, 0.93, -5.32), Vector3(4.14, 0.93, -6.82), 0.045, tones.metal)
+		block(Vector3(4.14, 0.52, -6.92 - i * 0.25), Vector3(0.027, 0.75, 0.029), tones.black)
+	bar(Vector3(4.14, 0.93, -6.92), Vector3(4.14, 0.93, -8.42), 0.045, tones.metal)
 	finish_section()
 
 
@@ -187,15 +270,13 @@ func _bus_stop(x: float, z: float) -> void:
 			Basis(Vector3.RIGHT, 0.061))
 	block(Vector3(x, 2.43, z + 0.66), Vector3(3.04, 0.40, 0.095), tones.blue)
 	text_front("商贸街站", Vector3(x, 2.43, z + 0.719), 0.255, Color("#eee9d9"))
-	block(Vector3(x - 0.30, 0.63, z - 0.18), Vector3(2.63, 0.092, 0.39), tones.wood)
-	for i in [-1.37, 0.72]:
-		block(Vector3(x + i, 0.39, z - 0.20), Vector3(0.07, 0.44, 0.29), tones.metal)
+	build_slatted_bench(Vector3(x - 0.30, 0.15, z - 0.16), PI, tones.wood, tones.black, false)
 	block(Vector3(x + 1.90, 1.53, z - 0.60), Vector3(0.77, 1.65, 0.09), tones.blue)
 	block(Vector3(x + 1.90, 1.48, z - 0.548), Vector3(0.65, 1.32, 0.023), tones.paper)
 	for i in range(9):
 		block(Vector3(x + 1.90, 1.88 - i * 0.103, z - 0.533), Vector3(0.53, 0.016, 0.009), tones.metal)
 	text_front("公交线路", Vector3(x + 1.90, 2.14, z - 0.513), 0.106, Color("#494a43"))
-	span(x + 3.17, x + 3.62, 0.15, 0.86, z + 0.15, z + 0.55, tones.metal)
+	build_corner_trash_bin(Vector3(x + 3.45, 0.15, z + 0.36), PI, tones.bin_blue, tones.bin_green, tones.black, tones.metal)
 	solid(x - 1.68, x + 1.12, z - 0.40, z + 0.07)
 	finish_section()
 
@@ -204,17 +285,17 @@ func _plantings() -> void:
 	begin_section(self, "PlaneTreesAndCourtyardPlanting")
 	var leaves: Array[String] = []
 	for i in range(5):
-		leaves.append(ink("Leaves%d" % i, Color(["#525f49", "#59654c", "#626c53", "#727951", "#485844"][i]), 12))
+		leaves.append(foliage_card_material("Leaves%d" % i, Color(["#525f49", "#59654c", "#626c53", "#727951", "#485844"][i])))
 	var foliage: Dictionary = {}
 	for leaf in leaves:
 		foliage[leaf] = []
 	for at in [
-		Vector2(-90.6, -29.5), Vector2(-90.6, -37.2), Vector2(-48.59, -0.89), Vector2(-32.47, -0.82),
+		Vector2(-92.4, -31.1), Vector2(-92.4, -38.8), Vector2(-48.59, -0.89), Vector2(-32.47, -0.82),
 		Vector2(-16.73, -0.81), Vector2(-11.75, -0.66), Vector2(10.79, -0.96), Vector2(25.82, -0.85),
-		Vector2(37.41, -1.03), Vector2(49.02, -0.94), Vector2(-81.0, 12.42), Vector2(-59.5, 12.42),
-		Vector2(-41.1, 12.49), Vector2(-12.9, 12.37), Vector2(18.0, 12.41), Vector2(43.1, 12.34),
-		Vector2(-4.0, -13.22), Vector2(3.9, -14.2), Vector2(-24.5, -25.1), Vector2(-9.5, -25.1),
-		Vector2(9.5, -25.1), Vector2(24.5, -25.1)
+		Vector2(37.41, -1.03), Vector2(49.02, -0.94), Vector2(-81.0, 14.02), Vector2(-59.5, 14.02),
+		Vector2(-41.1, 14.09), Vector2(-12.9, 13.97), Vector2(18.0, 14.01), Vector2(43.1, 13.94),
+		Vector2(-4.0, -14.82), Vector2(3.9, -15.8), Vector2(-24.5, -26.7), Vector2(-9.5, -26.7),
+		Vector2(9.5, -26.7), Vector2(24.5, -26.7)
 	]:
 		_tree(at, leaves, foliage, random.randf_range(4.1, 5.0))
 	var spray := _leaf_spray()
@@ -235,54 +316,11 @@ func _plantings() -> void:
 
 
 func _leaf_spray() -> ArrayMesh:
-	var spray := SurfaceTool.new()
-	spray.begin(Mesh.PRIMITIVE_TRIANGLES)
-	spray.set_smooth_group(-1)
-	var leaf_random := RandomNumberGenerator.new()
-	leaf_random.seed = 2287
-	for i in range(34):
-		var orientation := Basis.from_euler(Vector3(leaf_random.randf_range(-1.2, 1.2),
-			leaf_random.randf_range(0.0, TAU), leaf_random.randf_range(-1.2, 1.2)))
-		var center := orientation * Vector3(leaf_random.randf_range(0.04, 0.40), 0, 0)
-		var length := leaf_random.randf_range(0.11, 0.21)
-		var root := center + orientation * Vector3(-length * 0.52, 0, 0)
-		var tip := center + orientation * Vector3(length * 0.55, length * 0.10, 0)
-		var fold := center + orientation * Vector3(0.005, length * 0.12, 0)
-		for side in [-1.0, 1.0]:
-			var edge := center + orientation * Vector3(-length * 0.12, 0, length * 0.32 * side)
-			for point in [root, edge, fold, fold, edge, tip, fold, edge, root, tip, edge, fold]:
-				spray.set_uv(Vector2(0.70 if point == edge else 0.24, 0))
-				spray.add_vertex(point)
-	spray.generate_normals()
-	return spray.commit()
+	return build_leaf_spray_mesh(2287)
 
 
 func _tree(at: Vector2, leaves: Array[String], foliage: Dictionary, height: float) -> void:
-	span(at.x - 0.60, at.x + 0.60, 0.149, 0.161, at.y - 0.64, at.y + 0.63, tones.grit)
-	for side in [-1.0, 1.0]:
-		block(Vector3(at.x + float(side) * 0.616, 0.171, at.y), Vector3(0.047, 0.028, 1.31), tones.curb)
-		block(Vector3(at.x, 0.171, at.y + float(side) * 0.642), Vector3(1.20, 0.028, 0.043), tones.curb)
-	var trunk := CylinderMesh.new()
-	trunk.top_radius = 0.067
-	trunk.bottom_radius = 0.132
-	trunk.height = height * 0.74
-	trunk.radial_segments = 12
-	primitive(trunk, Vector3(at.x, 0.16 + trunk.height / 2.0, at.y), tones.trunk, Vector3(0, 0, 0.036))
-	for i in range(38):
-		var theta := random.randf_range(0.0, TAU)
-		var radius := random.randf_range(0.17, 1.03)
-		var top := Vector3(at.x + cos(theta) * radius, height + random.randf_range(-1.17, -0.12),
-			at.y + sin(theta) * radius)
-		if i < 7:
-			var low := Vector3(at.x, height * 0.61, at.y)
-			var middle := low.lerp(top, 0.65) + Vector3(0.06, -0.19, 0.08)
-			bar(low, middle, 0.063, tones.trunk)
-			bar(middle, top, 0.041, tones.trunk)
-		var size := random.randf_range(0.75, 1.22)
-		var frame := Basis.from_euler(Vector3(theta, radius, theta * 0.35))
-		var dimensions := Vector3(size, size * random.randf_range(0.66, 1.07), size * random.randf_range(0.76, 1.23))
-		foliage[leaves[i % leaves.size()]].append(Transform3D(frame.scaled_local(dimensions), top))
-	solid(at.x - 0.16, at.x + 0.16, at.y - 0.17, at.y + 0.17)
+	build_organic_tree(at, height, leaves, foliage, tones.trunk, random, 0.16, tones.grit, tones.curb)
 
 
 func _parked_vehicles() -> void:
@@ -299,13 +337,17 @@ func _parked_vehicles() -> void:
 		[Vector2(32.64, -0.71), 71.0, true, "#9ba899"],
 		[Vector2(-34.02, 9.60), -67.0, true, "#97a6a0"],
 		[Vector2(-13.59, 9.60), -109.0, false, "#c7c7bd"],
-		[Vector2(86.75, -7.56), 60.0, false, "#99776b", Layout.VILLAGE_SHOULDER_HEIGHT],
-		[Vector2(92.34, -12.05), -49.0, true, "#939f8a", Layout.VILLAGE_SHOULDER_HEIGHT],
-		[Vector2(86.58, -21.12), 24.0, true, "#99918a", Layout.VILLAGE_SHOULDER_HEIGHT],
-		[Vector2(92.64, -26.78), -28.0, false, "#88867e", Layout.VILLAGE_SHOULDER_HEIGHT],
+		[Vector2(96.82, -32.70), -18.0, false, "#99776b", Layout.VILLAGE_SHOULDER_HEIGHT],
+		[Vector2(96.74, -13.65), -49.0, true, "#939f8a", Layout.VILLAGE_SHOULDER_HEIGHT],
+		[Vector2(88.18, -24.62), 24.0, true, "#99918a", Layout.VILLAGE_SHOULDER_HEIGHT],
+		[Vector2(97.04, -30.28), -28.0, false, "#88867e", Layout.VILLAGE_SHOULDER_HEIGHT],
 	]
 	for vehicle in scooters:
 		var place: Vector2 = vehicle[0]
+		if place.y > -1.2 and place.y < -0.5:
+			place.y -= 0.42
+		elif absf(place.y - 9.60) < 0.15:
+			place.y += 0.50
 		var height: float = vehicle[4] if vehicle.size() > 4 else 0.15
 		var at := Vector3(place.x, height, place.y)
 		var angle := deg_to_rad(vehicle[1])
@@ -316,8 +358,8 @@ func _parked_vehicles() -> void:
 			_classic_scooter(at, angle, paint_color)
 	_car(Vector3(28.4, 0.02, 7.71), Color("#a9aba2"))
 	_delivery_van(Vector3(-2.4, 0.02, 7.69))
-	_car(Vector3(-12.8, 0.08, -19.6), Color("#888d83"), true)
-	_car(Vector3(13.2, 0.08, -19.6), Color("#a49c8d"), true)
+	_car(Vector3(-12.8, 0.08, -21.2), Color("#888d83"), true)
+	_car(Vector3(13.2, 0.08, -21.2), Color("#a49c8d"), true)
 	finish_section()
 	_parked_bicycles()
 
@@ -329,7 +371,7 @@ func _parked_bicycles() -> void:
 		[Vector2(-35.84, -0.70), 110.0, 4],
 		[Vector2(-30.49, -0.69), 114.0, 6],
 		[Vector2(-24.35, -0.68), 62.0, 9],
-		[Vector2(-18.36, -0.70), 74.0, 12],
+		[Vector2(-17.45, -0.70), 74.0, 12],
 		[Vector2(8.34, -0.70), 69.0, 15],
 		[Vector2(15.51, -0.69), 116.0, 18],
 		[Vector2(24.59, -0.69), 66.0, 21],
@@ -337,16 +379,20 @@ func _parked_bicycles() -> void:
 		[Vector2(38.82, -0.70), 75.0, 26],
 		[Vector2(-36.55, 9.60), -72.0, 28],
 		[Vector2(-14.92, 9.59), -113.0, 31],
-		[Vector2(84.42, -0.99), 65.0, 34],
-		[Vector2(93.08, -0.99), 113.0, 38],
-		[Vector2(86.70, -9.39), -54.0, 40, Layout.VILLAGE_SHOULDER_HEIGHT],
-		[Vector2(86.82, -10.55), -64.0, 42, Layout.VILLAGE_SHOULDER_HEIGHT],
-		[Vector2(92.31, -16.67), 64.0, 43, Layout.VILLAGE_SHOULDER_HEIGHT],
-		[Vector2(86.66, -31.87), -56.0, 45, Layout.VILLAGE_SHOULDER_HEIGHT],
+		[Vector2(86.02, -0.99), 65.0, 34],
+		[Vector2(97.48, -0.99), 113.0, 38],
+		[Vector2(88.30, -10.99), -54.0, 40, Layout.VILLAGE_SHOULDER_HEIGHT],
+		[Vector2(88.42, -12.15), -64.0, 42, Layout.VILLAGE_SHOULDER_HEIGHT],
+		[Vector2(96.71, -17.65), 64.0, 43, Layout.VILLAGE_SHOULDER_HEIGHT],
+		[Vector2(88.26, -39.65), -56.0, 45, Layout.VILLAGE_SHOULDER_HEIGHT],
 	]
 	var colors := [Color("#697f72"), Color("#826950"), Color("#806262"), Color("#6b6f54")]
 	for bike in household:
 		var place: Vector2 = bike[0]
+		if place.y > -1.2 and place.y < -0.5:
+			place.y -= 0.42
+		elif absf(place.y - 9.60) < 0.15:
+			place.y += 0.50
 		var variant: int = bike[2]
 		var side := 1.0 if variant % 3 == 0 else -1.0
 		var lean := side * (0.052 + (variant % 4) * 0.024)
@@ -359,46 +405,48 @@ func _parked_bicycles() -> void:
 	shared_bikes.clear()
 	var shared_clusters := [
 		[ # 启明书店东侧路缘（方便西侧技工学校片区扫码骑车）
-			[Vector2(-50.85, -0.78), 72.0, BicycleStyle.HELLO],
-			[Vector2(-50.48, -0.96), -110.0, BicycleStyle.MEITUAN],
-			[Vector2(-50.10, -0.82), 68.0, BicycleStyle.HELLO],
+			[Vector2(-50.95, -0.82), 72.0, BicycleStyle.HELLO],
+			[Vector2(-50.56, -1.00), -110.0, BicycleStyle.MEITUAN],
+			[Vector2(-50.15, -0.84), 68.0, BicycleStyle.HELLO],
 		],
 		[ # 春兰理发旁
-			[Vector2(-42.65, -0.74), 70.0, BicycleStyle.HELLO],
-			[Vector2(-42.29, -0.95), -114.0, BicycleStyle.MEITUAN],
-			[Vector2(-41.91, -0.83), 64.0, BicycleStyle.HELLO],
-			[Vector2(-40.86, -0.75), 73.0, BicycleStyle.MEITUAN],
+			[Vector2(-42.65, -0.78), 70.0, BicycleStyle.HELLO],
+			[Vector2(-42.29, -0.98), -114.0, BicycleStyle.MEITUAN],
+			[Vector2(-41.91, -0.84), 64.0, BicycleStyle.HELLO],
+			[Vector2(-40.86, -0.78), 73.0, BicycleStyle.MEITUAN],
 		],
 		[ # 蜜雪冰城门口的电线杆
-			[Vector2(-22.03, -0.73), 65.0, BicycleStyle.HELLO],
-			[Vector2(-21.68, -0.92), -110.0, BicycleStyle.MEITUAN],
-			[Vector2(-21.29, -0.77), 73.0, BicycleStyle.MEITUAN],
-			[Vector2(-20.37, -0.95), 70.0, BicycleStyle.HELLO],
+			[Vector2(-22.15, -0.78), 65.0, BicycleStyle.HELLO],
+			[Vector2(-21.75, -0.96), -110.0, BicycleStyle.MEITUAN],
+			[Vector2(-21.35, -0.80), 73.0, BicycleStyle.MEITUAN],
+			[Vector2(-20.68, -0.95), 70.0, BicycleStyle.HELLO],
 		],
 		[ # 老街水饺东侧
-			[Vector2(9.30, -0.73), 66.0, BicycleStyle.MEITUAN],
-			[Vector2(9.65, -0.95), -109.0, BicycleStyle.HELLO],
-			[Vector2(10.03, -0.77), 74.0, BicycleStyle.MEITUAN],
-			[Vector2(11.64, -0.96), -111.0, BicycleStyle.HELLO],
-			[Vector2(12.57, -0.92), 68.0, BicycleStyle.MEITUAN],
+			[Vector2(9.25, -0.78), 66.0, BicycleStyle.MEITUAN],
+			[Vector2(9.62, -0.98), -109.0, BicycleStyle.HELLO],
+			[Vector2(10.00, -0.80), 74.0, BicycleStyle.MEITUAN],
+			[Vector2(12.22, -0.96), -111.0, BicycleStyle.HELLO],
+			[Vector2(12.88, -0.92), 68.0, BicycleStyle.MEITUAN],
 		],
 		[ # 华莱士旁
-			[Vector2(20.61, -0.74), 74.0, BicycleStyle.MEITUAN],
-			[Vector2(20.98, -0.90), -112.0, BicycleStyle.HELLO],
-			[Vector2(21.36, -0.78), 67.0, BicycleStyle.MEITUAN],
-			[Vector2(22.40, -0.90), 71.0, BicycleStyle.HELLO],
+			[Vector2(20.61, -0.78), 74.0, BicycleStyle.MEITUAN],
+			[Vector2(20.98, -0.94), -112.0, BicycleStyle.HELLO],
+			[Vector2(21.36, -0.80), 67.0, BicycleStyle.MEITUAN],
+			[Vector2(22.40, -0.92), 71.0, BicycleStyle.HELLO],
 		],
 		[ # 菜鸟驿站门外的路缘
-			[Vector2(34.61, -0.73), 65.0, BicycleStyle.HELLO],
-			[Vector2(34.98, -0.95), -106.0, BicycleStyle.MEITUAN],
-			[Vector2(35.34, -0.79), 74.0, BicycleStyle.HELLO],
-			[Vector2(33.66, -0.87), -111.0, BicycleStyle.MEITUAN],
+			[Vector2(33.55, -0.78), 65.0, BicycleStyle.HELLO],
+			[Vector2(33.94, -0.98), -106.0, BicycleStyle.MEITUAN],
+			[Vector2(34.34, -0.80), 74.0, BicycleStyle.HELLO],
+			[Vector2(34.76, -0.90), -111.0, BicycleStyle.MEITUAN],
 		],
 	]
 	for cluster in shared_clusters:
 		for i in range(cluster.size()):
 			var bike: Array = cluster[i]
 			var place: Vector2 = bike[0]
+			if place.y > -1.2 and place.y < -0.5:
+				place.y -= 0.42
 			var angle := deg_to_rad(bike[1])
 			var lean := -signf(sin(angle)) * (0.043 + (i % 3) * 0.009)
 			_shared_bicycle(Vector3(place.x, 0.15, place.y), angle, bike[2], lean)
@@ -407,6 +455,31 @@ func _parked_bicycles() -> void:
 				"style": "hello" if bike[2] == BicycleStyle.HELLO else "meituan",
 				"brand": "哈啰单车" if bike[2] == BicycleStyle.HELLO else "美团单车",
 			})
+	# Sidewalk painted white shared bicycle/e-bike parking boxes (Field Photos 1 & 3) + parked Meituan shared mopeds
+	for bay: Vector2 in [
+		Vector2(-51.45, -48.35), Vector2(-43.25, -40.15), Vector2(-22.65, -18.65),
+		Vector2(8.75, 13.45), Vector2(20.05, 23.05), Vector2(33.05, 36.75)
+	]:
+		var bz0 := -1.94
+		var bz1 := -0.58
+		var bx0 := bay.x
+		var bx1 := bay.y
+		span(bx0, bx1, 0.150, 0.154, bz0, bz0 + 0.052, tones.paper)
+		span(bx0, bx1, 0.150, 0.154, bz1 - 0.052, bz1, tones.paper)
+		span(bx0, bx0 + 0.052, 0.150, 0.154, bz0, bz1, tones.paper)
+		span(bx1 - 0.052, bx1, 0.150, 0.154, bz0, bz1, tones.paper)
+		var arrow_x := lerpf(bx0, bx1, 0.72)
+		span(arrow_x - 0.22, arrow_x + 0.22, 0.150, 0.154, bz0 + 0.18, bz0 + 0.23, tones.paper)
+		block(Vector3(arrow_x + 0.19, 0.152, bz0 + 0.205), Vector3(0.11, 0.004, 0.038), tones.paper, Basis(Vector3.UP, 0.65))
+		block(Vector3(arrow_x + 0.19, 0.152, bz0 + 0.205), Vector3(0.11, 0.004, 0.038), tones.paper, Basis(Vector3.UP, -0.65))
+	for meituan_moped in [
+		[Vector2(-49.05, -1.26), 75.0],
+		[Vector2(-19.42, -1.26), 76.0],
+		[Vector2(11.10, -1.26), -104.0],
+		[Vector2(35.85, -1.26), 74.0],
+	]:
+		var mp: Vector2 = meituan_moped[0]
+		_step_through_ebike(Vector3(mp.x, 0.15, mp.y), deg_to_rad(float(meituan_moped[1])), Color("#eeb31b"), true)
 	finish_section()
 
 
@@ -428,56 +501,8 @@ func make_traffic_car(parent: Node3D, title: String, color: Color, wheels: Array
 
 
 func _car_body(at: Vector3, color: Color, turn: float, moving: bool = false) -> void:
-	var basis := Basis(Vector3.UP, turn)
-	var tone := ink("Car" + color.to_html(false), color, 5, 0.15)
-	block(at + basis * Vector3(0, 0.60, 0), Vector3(4.14, 0.62, 1.69), tone, basis)
-	block(at + basis * Vector3(0, 0.39, 0), Vector3(4.22, 0.12, 1.72), tones.metal, basis)
-	block(at + basis * Vector3(-0.22, 1.00, 0), Vector3(2.59, 0.35, 1.57), tones.window, basis)
-	block(at + basis * Vector3(-0.31, 1.33, 0), Vector3(1.62, 0.095, 1.43), tone, basis)
-	for end in [-1, 1]:
-		var x := -0.25 + 1.03 * float(end)
-		block(at + basis * Vector3(x, 1.17, 0), Vector3(0.58, 0.06, 1.49), tones.window,
-			basis * Basis(Vector3.BACK, -0.57 * end))
-		for z in [-0.84, 0.84]:
-			bar(at + basis * Vector3(x, 0.84, z), at + basis * Vector3(x - 0.29 * end, 1.32, z * 0.85), 0.055, tone)
-	for z in [-0.84, 0.84]:
-		block(at + basis * Vector3(-0.33, 1.11, z), Vector3(0.067, 0.39, 0.042), tone, basis)
-		block(at + basis * Vector3(1.19, 0.89, z * 1.13), Vector3(0.23, 0.12, 0.11), tone, basis)
-		for x in [-1.34, 1.40]:
-			var tire := CylinderMesh.new()
-			tire.height = 0.19
-			tire.top_radius = 0.31
-			tire.bottom_radius = 0.31
-			tire.radial_segments = 16
-			var wheel := primitive(tire, at + basis * Vector3(x, 0.32, z), tones.rubber, Vector3(PI * 0.5, turn, 0))
-			var hub := tire.duplicate() as CylinderMesh
-			hub.top_radius = 0.20
-			hub.bottom_radius = 0.20
-			hub.height = 0.035
-			var rim := primitive(hub, at + basis * Vector3(x, 0.32, z * 1.12), tones.hub, wheel.rotation)
-			if moving:
-				wheel.name = "RollingWheel%d%d" % [int(x > 0.0), int(z > 0.0)]
-				rim.reparent(wheel)
-				var bolt := BoxMesh.new()
-				bolt.size = Vector3(0.025, 0.015, 0.097)
-				for i in range(5):
-					var angle := i * TAU / 5.0
-					var spoke := MeshInstance3D.new()
-					spoke.mesh = bolt
-					spoke.material_override = materials[tones.black]
-					spoke.position = rim.position + Vector3(sin(angle) * 0.113, signf(z) * 0.023, cos(angle) * 0.113)
-					spoke.rotation.y = angle
-					wheel.add_child(spoke)
-		block(at + basis * Vector3(2.075, 0.65, z * 0.74), Vector3(0.031, 0.15, 0.26), tones.paper, basis)
-		block(at + basis * Vector3(-2.075, 0.65, z * 0.74), Vector3(0.031, 0.14, 0.24), tones.red, basis)
-	if moving:
-		for end in [-1.0, 1.0]:
-			block(Vector3(end * 2.10, 0.45, 0), Vector3(0.085, 0.13, 1.49), tones.black)
-			block(Vector3(end * 2.151, 0.52, 0), Vector3(0.012, 0.119, 0.314), tones.blue)
-		for z in [-0.858, 0.858]:
-			bar(Vector3(-1.83, 0.728, z), Vector3(1.72, 0.728, z), 0.024, tones.black)
-			for x in [-0.66, 0.63]:
-				block(Vector3(x, 0.807, z), Vector3(0.168, 0.024, 0.036), tones.metal)
+	build_sedan(at, color, turn, moving, tones.window, tones.metal, tones.black,
+		tones.rubber, tones.hub, tones.paper, tones.red, tones.blue)
 
 
 func _street_utilities() -> void:
@@ -489,6 +514,7 @@ func _street_utilities() -> void:
 		block(Vector3(x, 0.56, -0.49), Vector3(0.20, 0.77, 0.20), tones.cream)
 		bar(Vector3(x - 0.37, cable_height - 0.035, -0.49),
 			Vector3(x + 0.38, cable_height - 0.035, -0.49), 0.063, tones.black)
+		build_pole_lamp(Vector3(x, 4.95, -0.41), 0.92, tones.metal, PI)
 		solid(x - 0.12, x + 0.12, -0.61, -0.37)
 	for i in range(poles.size() - 1):
 		for z in [-0.40, -0.66]:
@@ -498,45 +524,28 @@ func _street_utilities() -> void:
 				var next := Vector3(lerpf(poles[i], poles[i + 1], t), cable_height - sin(t * PI) * 0.69, z)
 				bar(previous, next, 0.021, tones.black)
 				previous = next
-	for x in [-43.4, -21.2, 12.8, 43.4]:
-		var foot := Vector3(x, 0.15, 9.13)
-		bar(foot, foot + Vector3(0, 4.83, 0), 0.087, tones.metal)
-		bar(foot + Vector3(0, 4.83, 0), foot + Vector3(0.07, 5.16, -1.15), 0.066, tones.metal)
-		block(foot + Vector3(0.07, 5.17, -1.17), Vector3(0.29, 0.094, 0.47), tones.paper)
+	for x in [-43.4, -29.0, -13.0, 1.5, 16.0, 30.5, 44.5]:
+		build_streetlight(Vector3(x, 0.15, 9.28), 6.05, 1.38, tones.metal, tones.paper, 0.0)
+	for x in [-35.8, -9.5, 8.6, 28.4, 39.8]:
+		build_streetlight(Vector3(x, 0.15, -0.35), 6.05, 1.35, tones.metal, tones.paper, PI)
+		solid(x - 0.12, x + 0.12, -0.47, -0.23)
+	for bin_spec in [
+		[Vector3(-46.4, 0.15, -0.62), 0.0],
+		[Vector3(-28.4, 0.15, -0.62), 0.0],
+		[Vector3(5.6, 0.15, -0.62), 0.0],
+		[Vector3(45.8, 0.15, -0.62), 0.0],
+		[Vector3(24.0, 0.15, 15.05), PI],
+	]:
+		build_corner_trash_bin(bin_spec[0], float(bin_spec[1]), tones.bin_blue, tones.bin_green, tones.black, tones.metal)
+	for bench_x: float in [-37.0, -16.8, 15.2, 37.5]:
+		build_slatted_bench(Vector3(bench_x, 0.15, 15.00), PI, tones.wood, tones.black)
 	finish_section()
 
 
 func _delivery_van(at: Vector3) -> void:
-	var shell := ink("VanOxidizedPaint", Color("#847e72"), 5, 0.30)
+	var shell := ink("VanOxidizedPaint", Color("#847e72"), 5, 0.28)
 	var seams := ink("VanDoorSeams", Color("#45423c"), 5, 0.22)
-	block(at + Vector3(-0.55, 1.10, 0), Vector3(2.98, 1.56, 1.72), shell)
-	block(at + Vector3(1.36, 0.66, 0), Vector3(1.09, 0.67, 1.70), shell)
-	block(at + Vector3(1.23, 1.24, 0), Vector3(0.77, 0.63, 1.61), tones.window)
-	block(at + Vector3(-0.17, 1.92, 0), Vector3(3.74, 0.16, 1.72), shell)
-	block(at + Vector3(1.65, 1.32, 0), Vector3(0.62, 0.077, 1.55), tones.window, Basis(Vector3.BACK, -1.05))
-	for side in [-1.0, 1.0]:
-		var z := float(side) * 0.872
-		block(at + Vector3(0.68, 1.34, z), Vector3(0.051, 1.09, 0.035), seams)
-		block(at + Vector3(-0.69, 1.06, z), Vector3(0.037, 1.42, 0.035), seams)
-		block(at + Vector3(-1.37, 1.38, z), Vector3(0.55, 0.52, 0.036), tones.window)
-		block(at + Vector3(0.13, 1.16, z + float(side) * 0.025), Vector3(0.16, 0.035, 0.067), seams)
-		block(at + Vector3(1.47, 1.18, z + float(side) * 0.16), Vector3(0.095, 0.114, 0.212), seams)
-		for x in [-1.34, 1.19]:
-			var tire := CylinderMesh.new()
-			tire.top_radius = 0.31
-			tire.bottom_radius = 0.31
-			tire.height = 0.20
-			tire.radial_segments = 12
-			primitive(tire, at + Vector3(x, 0.31, z), tones.rubber, Vector3(PI * 0.5, 0, 0))
-			var hub := tire.duplicate() as CylinderMesh
-			hub.top_radius = 0.16
-			hub.bottom_radius = 0.16
-			hub.height = 0.045
-			primitive(hub, at + Vector3(x, 0.31, z * 1.12), tones.hub, Vector3(PI * 0.5, 0, 0))
-		block(at + Vector3(1.929, 0.70, z * 0.68), Vector3(0.025, 0.14, 0.254), tones.paper)
-		block(at + Vector3(-2.056, 0.78, z * 0.86), Vector3(0.031, 0.25, 0.13), tones.red)
-	block(at + Vector3(1.97, 0.43, 0), Vector3(0.19, 0.16, 1.79), seams)
-	block(at + Vector3(-2.07, 0.43, 0), Vector3(0.16, 0.15, 1.78), seams)
+	build_van(at, shell, seams, tones.window, tones.paper, tones.red, tones.blue, tones.rubber, tones.hub)
 	solid(at.x - 2.16, at.x + 2.08, at.z - 0.95, at.z + 0.95)
 
 
@@ -564,7 +573,7 @@ func _street_wear() -> void:
 			var stretch := random.randf_range(0.06, 0.21)
 			block(at, Vector3(stretch, 0.014, stretch * random.randf_range(0.42, 1.20)),
 				scrap if i % 3 != 0 else dark_paper, Basis(Vector3.UP, random.randf_range(-PI, PI)))
-	for at in [Vector2(-14.55, -4.04), Vector2(37.54, -4.08), Vector2(-31.91, -4.08)]:
+	for at in [Vector2(-14.55, -5.64), Vector2(37.54, -5.68), Vector2(-31.91, -5.68)]:
 		var bottom := Vector3(at.x, 0.32, at.y)
 		block(bottom, Vector3(0.47, 0.34, 0.39), dark_paper, Basis(Vector3.UP, 0.03))
 		block(bottom + Vector3(0.06, 0.27, -0.02), Vector3(0.28, 0.21, 0.26),
@@ -592,17 +601,20 @@ func _courtyard_amenities() -> void:
 	var quilt_a := ink("CourtyardQuiltA", Color("#9e6b62"), 6, 0.28)
 	var quilt_b := ink("CourtyardQuiltB", Color("#6b7f8a"), 6, 0.28)
 	var quilt_c := ink("CourtyardQuiltC", Color("#b89c6f"), 6, 0.28)
-	var lamp_glow := ink("CourtyardLampGlow", Color("#efe2bd"), 0, 0.08)
+	var lamp_glow := ink("CourtyardLampGlow", Color("#ffd974"), 0, 0.08)
+	var wheelie_green := ink("WheelieBinGreen", Color("#3a6a42"), 5, 0.16)
+	var wheelie_black := ink("WheelieBinBlack", Color("#2b2e30"), 5, 0.18)
+	register_night_glow(lamp_glow, 0.0, 1.55)
 
-	# 1. Covered E-Bike Charging Shed (非机动车充电棚) along west courtyard edge
+	# 1. Covered E-Bike Charging Shed (非机动车充电棚) along west courtyard edge (shifted -1.60m Z)
 	var sx0 := -32.6
 	var sx1 := -21.8
-	var sz0 := -20.4
-	var sz1 := -17.3
+	var sz0 := -22.0
+	var sz1 := -18.9
 	var scx := (sx0 + sx1) * 0.5
 	var scz := (sz0 + sz1) * 0.5
-	# Raised concrete floor pad
-	span(sx0 - 0.15, sx1 + 0.15, y0, y0 + 0.06, sz0 - 0.15, sz1 + 0.15, tones.curb)
+	# Raised concrete floor pad (small-radius rounded stone curb perimeter)
+	rounded_span(sx0 - 0.15, sx1 + 0.15, y0, y0 + 0.06, sz0 - 0.15, sz1 + 0.15, 0.020, tones.curb)
 	# Steel posts (front taller than back for rainwater slope)
 	for px in [sx0 + 0.22, scx - 1.8, scx + 1.8, sx1 - 0.22]:
 		bar(Vector3(px, y0 + 0.06, sz0 + 0.15), Vector3(px, y0 + 2.48, sz0 + 0.15), 0.055, tones.metal)
@@ -616,21 +628,21 @@ func _courtyard_amenities() -> void:
 	bar(Vector3(sx0 + 0.25, y0 + 1.12, sz1 - 0.16), Vector3(sx1 - 0.25, y0 + 1.12, sz1 - 0.16), 0.04, tones.black)
 	for i in range(6):
 		var bx := lerpf(sx0 + 1.1, sx1 - 1.1, float(i) / 5.0)
-		block(Vector3(bx, y0 + 1.14, sz1 - 0.20), Vector3(0.24, 0.30, 0.10), charge_yellow)
-		block(Vector3(bx, y0 + 1.14, sz1 - 0.255), Vector3(0.16, 0.10, 0.012), tones.black)
+		rounded_block(Vector3(bx, y0 + 1.14, sz1 - 0.20), Vector3(0.24, 0.30, 0.10), 0.018, charge_yellow)
+		rounded_block(Vector3(bx, y0 + 1.14, sz1 - 0.255), Vector3(0.16, 0.10, 0.012), 0.004, tones.black)
 	# Fascia header facing north into the courtyard (-z)
 	block(Vector3(scx, y0 + 2.32, sz0 + 0.06), Vector3(4.6, 0.34, 0.07), tones.blue)
 	text_front("非机动车充电棚 · 严禁飞线充电", Vector3(scx, y0 + 2.32, sz0 + 0.015), 0.165, Color("#eee8d8"), PI)
 	# Parked scooters & bicycle neatly inside the shed
-	_step_through_ebike(Vector3(-31.1, y0 + 0.06, -18.85), deg_to_rad(175.0), Color("#7e918a"))
-	_classic_scooter(Vector3(-29.2, y0 + 0.06, -18.80), deg_to_rad(184.0), Color("#cfc9bc"))
-	_step_through_ebike(Vector3(-26.8, y0 + 0.06, -18.90), deg_to_rad(178.0), Color("#8c7c72"))
-	_household_bicycle(Vector3(-24.2, y0 + 0.06, -18.85), deg_to_rad(172.0), Color("#677d70"), true, 0.06)
+	_step_through_ebike(Vector3(-31.1, y0 + 0.06, -20.45), deg_to_rad(175.0), Color("#7e918a"))
+	_classic_scooter(Vector3(-29.2, y0 + 0.06, -20.40), deg_to_rad(184.0), Color("#cfc9bc"))
+	_step_through_ebike(Vector3(-26.8, y0 + 0.06, -20.50), deg_to_rad(178.0), Color("#8c7c72"))
+	_household_bicycle(Vector3(-24.2, y0 + 0.06, -20.45), deg_to_rad(172.0), Color("#677d70"), true, 0.06)
 	solid(sx0 - 0.15, sx1 + 0.15, sz1 - 0.28, sz1 + 0.15)
 
 	# 2. Compound Property Bulletin Board (兴华小区物业公告栏) facing south toward main entrance
 	var bbx := -7.6
-	var bbz := -24.15
+	var bbz := -25.75
 	for sx in [-1.52, 1.52]:
 		bar(Vector3(bbx + sx, y0, bbz), Vector3(bbx + sx, y0 + 2.36, bbz), 0.062, board_green)
 	block(Vector3(bbx, y0 + 2.40, bbz), Vector3(3.46, 0.10, 0.72), board_green)
@@ -651,18 +663,18 @@ func _courtyard_amenities() -> void:
 	# 3. Garbage Sorting Pavilion (生活垃圾分类投放点) on east courtyard side
 	var gx0 := 20.4
 	var gx1 := 25.4
-	var gz0 := -20.1
-	var gz1 := -17.6
+	var gz0 := -21.7
+	var gz1 := -19.2
 	var gcx := (gx0 + gx1) * 0.5
 	var gcz := (gz0 + gz1) * 0.5
-	span(gx0 - 0.12, gx1 + 0.12, y0, y0 + 0.07, gz0 - 0.12, gz1 + 0.12, tones.curb)
+	rounded_span(gx0 - 0.12, gx1 + 0.12, y0, y0 + 0.07, gz0 - 0.12, gz1 + 0.12, 0.022, tones.curb)
 	for px in [gx0 + 0.16, gx1 - 0.16]:
 		for pz in [gz0 + 0.16, gz1 - 0.16]:
 			bar(Vector3(px, y0 + 0.07, pz), Vector3(px, y0 + 2.38, pz), 0.055, board_green)
 	block(Vector3(gcx, y0 + 2.42, gcz), Vector3(gx1 - gx0 + 0.45, 0.10, gz1 - gz0 + 0.42),
 		board_green, Basis(Vector3.RIGHT, 0.06))
 	span(gx0 + 0.15, gx1 - 0.15, y0 + 0.07, y0 + 1.65, gz1 - 0.14, gz1 - 0.06, tones.cream)
-	block(Vector3(gcx, y0 + 2.18, gz0 + 0.08), Vector3(4.5, 0.34, 0.08), board_green)
+	rounded_block(Vector3(gcx, y0 + 2.18, gz0 + 0.08), Vector3(4.5, 0.34, 0.08), 0.020, board_green)
 	text_front("生活垃圾分类投放点", Vector3(gcx, y0 + 2.18, gz0 + 0.032), 0.175, Color("#f2ead6"), PI)
 	var bin_mats := [sort_green, sort_blue, sort_red, sort_gray]
 	var bin_labels := ["厨余", "可回收", "有害", "其他"]
@@ -670,13 +682,13 @@ func _courtyard_amenities() -> void:
 		var bx := lerpf(gx0 + 0.78, gx1 - 0.78, float(i) / 3.0)
 		var bmat: String = bin_mats[i]
 		var blabel: String = bin_labels[i]
-		block(Vector3(bx, y0 + 0.52, gcz + 0.18), Vector3(0.62, 0.88, 0.58), bmat)
-		block(Vector3(bx, y0 + 0.99, gcz + 0.18), Vector3(0.66, 0.08, 0.62), tones.black)
+		rounded_block(Vector3(bx, y0 + 0.52, gcz + 0.18), Vector3(0.62, 0.88, 0.58), 0.034, bmat)
+		rounded_block(Vector3(bx, y0 + 0.99, gcz + 0.18), Vector3(0.66, 0.08, 0.62), 0.022, tones.black)
 		text_front(blabel, Vector3(bx, y0 + 0.64, gcz - 0.125), 0.115, Color("#f0ebd8"), PI)
 	solid(gx0 - 0.12, gx1 + 0.12, gz0 - 0.05, gz1 + 0.12)
 
 	# 4. Public Clothes-Drying Racks (公共晾衣架 & 晒被子) in sunny courtyard pockets
-	var racks := [Vector2(-18.4, -24.05), Vector2(29.2, -24.05)]
+	var racks := [Vector2(-18.4, -25.65), Vector2(29.2, -25.65)]
 	for r_idx in range(racks.size()):
 		var rp: Vector2 = racks[r_idx]
 		for sx in [-1.55, 1.55]:
@@ -691,20 +703,24 @@ func _courtyard_amenities() -> void:
 		solid(rp.x - 1.62, rp.x + 1.62, rp.y - 0.38, rp.y + 0.38)
 
 	# 5. Wooden Courtyard Benches near shade trees (facing south)
-	for bpos in [Vector2(-11.4, -24.2), Vector2(11.4, -24.2)]:
-		block(Vector3(bpos.x, y0 + 0.44, bpos.y), Vector3(1.68, 0.08, 0.44), tones.wood)
-		block(Vector3(bpos.x, y0 + 0.78, bpos.y - 0.19), Vector3(1.68, 0.28, 0.06), tones.wood)
-		for sx in [-0.68, 0.68]:
-			block(Vector3(bpos.x + sx, y0 + 0.24, bpos.y), Vector3(0.08, 0.46, 0.40), tones.black)
-			bar(Vector3(bpos.x + sx, y0 + 0.44, bpos.y - 0.18), Vector3(bpos.x + sx, y0 + 0.88, bpos.y - 0.20), 0.032, tones.black)
-		solid(bpos.x - 0.88, bpos.x + 0.88, bpos.y - 0.28, bpos.y + 0.26)
+	for bpos in [Vector2(-11.4, -25.8), Vector2(11.4, -25.8)]:
+		build_slatted_bench(Vector3(bpos.x, y0, bpos.y), 0.0, tones.wood, tones.black)
 
 	# 6. Courtyard Lamp Posts (庭院路灯)
-	for lpos in [Vector2(-5.3, -21.8), Vector2(5.3, -21.8), Vector2(-21.2, -23.6), Vector2(21.2, -23.6)]:
+	for lpos in [Vector2(-5.3, -23.4), Vector2(5.3, -23.4), Vector2(-21.2, -25.2), Vector2(21.2, -25.2)]:
 		bar(Vector3(lpos.x, y0, lpos.y), Vector3(lpos.x, y0 + 3.55, lpos.y), 0.055, tones.black)
-		block(Vector3(lpos.x, y0 + 0.20, lpos.y), Vector3(0.24, 0.36, 0.24), tones.metal)
-		block(Vector3(lpos.x, y0 + 3.68, lpos.y), Vector3(0.26, 0.34, 0.26), lamp_glow)
-		block(Vector3(lpos.x, y0 + 3.88, lpos.y), Vector3(0.38, 0.07, 0.38), tones.black)
+		rounded_block(Vector3(lpos.x, y0 + 0.20, lpos.y), Vector3(0.24, 0.36, 0.24), 0.026, tones.metal)
+		rounded_block(Vector3(lpos.x, y0 + 3.68, lpos.y), Vector3(0.26, 0.34, 0.26), 0.028, lamp_glow)
+		rounded_block(Vector3(lpos.x, y0 + 3.88, lpos.y), Vector3(0.38, 0.07, 0.38), 0.018, tones.black)
+		_add_night_lamp(Vector3(lpos.x, y0 + 3.45, lpos.y), Color("#ffc24a"), 1.75, 11.8)
 		solid(lpos.x - 0.16, lpos.x + 0.16, lpos.y - 0.16, lpos.y + 0.16)
+
+	# 7. Municipal 240L Green & Black Wheeled Dumpsters (带轮大垃圾桶) in compound courtyard
+	build_wheeled_trash_bin(Vector3(19.55, y0, -20.45), 0.0, wheelie_green, wheelie_black, tones.black, tones.metal, "厨余垃圾")
+	build_wheeled_trash_bin(Vector3(26.25, y0, -20.45), 0.0, wheelie_black, wheelie_black, tones.black, tones.metal, "其他垃圾")
+	build_wheeled_trash_bin(Vector3(-20.95, y0, -20.45), 0.0, wheelie_green, wheelie_green, tones.black, tones.metal, "可回收物")
+	build_wheeled_trash_bin(Vector3(-15.40, y0, -25.75), 0.0, wheelie_black, wheelie_black, tones.black, tones.metal, "其他垃圾")
+	build_wheeled_trash_bin(Vector3(-14.60, y0, -25.75), 0.0, wheelie_green, wheelie_green, tones.black, tones.metal, "厨余垃圾")
+	build_wheeled_trash_bin(Vector3(8.00, y0, -25.75), 0.0, wheelie_green, wheelie_green, tones.black, tones.metal, "可回收物")
 
 	finish_section()

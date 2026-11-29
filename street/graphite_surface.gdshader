@@ -3,12 +3,18 @@ render_mode diffuse_burley, specular_schlick_ggx;
 
 uniform vec4 tint : source_color = vec4(0.75, 0.70, 0.61, 1.0);
 uniform sampler2D patina_texture : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform int finish = 0; // plaster, ceramic, paving, asphalt, glass, paint, fabric, barber glass, acrylic, aluminum, granite, printed sign, leaves, skin
+uniform sampler2D detail_texture : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform bool use_detail_texture = false;
+uniform float detail_uv_scale = 0.42;
+uniform float detail_strength : hint_range(0.0, 1.0) = 0.36;
+uniform int finish = 0; // 0:plaster, 1:ceramic, 2:paving, 3:asphalt, 4:glass, 5:paint, 6:fabric, 7:barber, 8:acrylic, 9:aluminum, 10:granite, 11:sign, 12:leaves, 13:skin, 14:curb_warn, 15:brick, 16:bark
 uniform float grain = 0.14;
 uniform float patina_strength : hint_range(0.0, 1.0) = 1.0;
 uniform int textile = 0; // plain, canvas, denim, knit, stripes
 uniform float rust : hint_range(0.0, 1.0) = 0.0;
-uniform float glow : hint_range(0.0, 1.0) = 0.0;
+uniform float glow : hint_range(0.0, 2.5) = 0.0;
+uniform bool use_sign_texture = false;
+uniform sampler2D sign_albedo_tex : source_color, filter_linear_mipmap_anisotropic;
 uniform bool local_patina = false;
 uniform bool vertex_tone = false;
 uniform bool garment_weave = false;
@@ -20,13 +26,12 @@ uniform vec4 avatar_trousers : source_color = vec4(0.47, 0.46, 0.44, 1.0);
 uniform float avatar_age : hint_range(0.0, 1.0) = 0.0;
 uniform vec2 garment_fit = vec2(0.0);
 uniform vec4 skirt_cut_plane = vec4(0.0);
-uniform float shadow_hatching : hint_range(0.0, 1.0) = 1.0;
+uniform float shadow_hatching : hint_range(0.0, 1.0) = 0.0;
 uniform float cutaway : hint_range(0.0, 1.0) = 0.0;
 varying vec3 world_at;
 varying vec3 world_normal;
 varying vec3 surface_at;
 varying vec3 surface_normal;
-varying float pencil_strokes;
 varying float matte_specular;
 varying float fabric_sheen;
 
@@ -76,6 +81,13 @@ float yarn_relief(vec2 cloth, int weave) {
 	return 0.56 * max(warp, weft) + 0.44 * min(warp, weft);
 }
 
+vec3 apply_bump(vec3 normal, mat4 view_mat, vec2 slope, float strength) {
+	vec3 world_facing = abs(normalize(world_normal));
+	vec3 bump = world_facing.y > 0.5 ? vec3(slope.x, 0.0, slope.y) :
+		(world_facing.x > 0.5 ? vec3(0.0, slope.y, slope.x) : vec3(slope, 0.0));
+	return normalize(normal + mat3(view_mat) * (bump * strength));
+}
+
 void vertex() {
 	if (garment_fit != vec2(0.0)) {
 		float drape = 1.0 - smoothstep(-0.33, 0.095, VERTEX.y);
@@ -108,13 +120,16 @@ void fragment() {
 	vec2 surface = facing.y > 0.5 ? surface_at.xz :
 		(facing.x > 0.5 ? surface_at.zy : surface_at.xy);
 	vec3 color = tint.rgb;
+	if (use_sign_texture) {
+		color = texture(sign_albedo_tex, UV).rgb * tint.rgb;
+	}
 	if (avatar_albedo_enabled) {
 		vec4 base = texture(avatar_albedo, UV);
 		if (avatar_clip_alpha && base.a < 0.35) {
 			discard;
 		}
 		float gray = dot(base.rgb, vec3(0.2126, 0.7152, 0.0722));
-		color = mix(base.rgb, vec3(gray), 0.35);
+		color = mix(base.rgb, vec3(gray), 0.22);
 		float clothing_y = world_at.y - MODEL_MATRIX[3].y;
 		float skin = smoothstep(0.055, 0.145, base.r - base.b) *
 			smoothstep(0.085, 0.32, gray);
@@ -122,7 +137,6 @@ void fragment() {
 		vec3 dye = mix(avatar_trousers.rgb, avatar_shirt.rgb, smoothstep(0.87, 1.07, clothing_y));
 		color *= mix(vec3(1.0), dye * 0.73 + vec3(0.76), clothing * 0.70);
 		if (avatar_age > 0.0) {
-			// The imported mesh marks scalp and facial regions in its second UV channel.
 			float hair = UV2.x * (1.0 - smoothstep(0.10, 0.25, gray));
 			vec3 grey_hair = mix(vec3(0.35, 0.338, 0.316), vec3(0.68, 0.662, 0.623),
 				smoothstep(0.009, 0.094, gray) * 0.76 + noise(UV * vec2(250.0, 98.0)) * 0.24);
@@ -134,115 +148,167 @@ void fragment() {
 	if (vertex_tone) {
 		color *= COLOR.rgb;
 	}
-	float roughness = 0.77;
+
+	float roughness = 0.84;
 	float metallic = 0.0;
-	float specular = 0.38;
-	float pigment = 0.32;
-	float fine = (noise(surface * 76.0) - 0.5)
-		* (1.0 - smoothstep(0.30, 1.35, length(fwidth(surface * 76.0))));
+	float specular = 0.42;
+	float pigment = 0.22;
+	float micro_n = noise(surface * 52.0);
+	float fine = (micro_n - 0.5) * (1.0 - smoothstep(0.35, 1.45, length(fwidth(surface * 52.0))));
+	float macro_n = noise(surface * 0.65);
 
 	if (finish == 1 || finish == 2 || finish == 15) {
 		vec2 scale = finish == 15 ? vec2(4.55, 12.85) : (finish == 1 ? vec2(6.25, 9.09) : vec2(2.5, 2.5));
 		vec2 grid = surface * scale;
-		vec2 pixel = clamp(fwidth(grid) * 0.42, vec2(0.004), vec2(0.20));
+		vec2 pixel = clamp(fwidth(grid) * 0.40, vec2(0.003), vec2(0.18));
 		if (finish == 2 || finish == 15) {
 			grid.x += 0.5 * mod(floor(grid.y), 2.0);
 		}
 		vec2 cell = fract(grid);
 		vec2 edge = min(cell, 1.0 - cell);
-		float joint_width = finish == 1 ? 0.017 : 0.018;
-		vec2 edges = 1.0 - smoothstep(vec2(joint_width) - pixel * 0.24,
+		float joint_width = finish == 1 ? 0.017 : 0.020;
+		vec2 edges = 1.0 - smoothstep(vec2(joint_width) - pixel * 0.22,
 			vec2(joint_width) + pixel, edge);
 		float joint = max(edges.x, edges.y);
 		float variation = hash_cell(floor(grid)) - 0.5;
-		color *= 1.0 + variation * (finish == 15 ? 0.19 : (finish == 1 ? 0.077 : 0.12)) + fine * 0.055;
-		color *= 1.0 - joint * (finish == 1 ? 0.22 : 0.31);
-		roughness = mix(finish == 1 ? 0.58 : 0.80, 0.93, joint);
-		pigment = finish == 1 ? 0.18 : 0.24;
-		if (finish == 15) {
-			color = mix(color, vec3(0.39, 0.34, 0.30), joint * 0.22);
-			roughness = 0.91;
-			pigment = 0.37;
+		color *= 1.0 + variation * (finish == 15 ? 0.22 : (finish == 1 ? 0.085 : 0.13)) + fine * 0.05;
+		color *= 1.0 - joint * (finish == 1 ? 0.24 : 0.34);
+		if (finish == 1) {
+			roughness = mix(0.36, 0.90, joint);
+			specular = mix(0.56, 0.20, joint);
+			pigment = 0.14;
+		} else if (finish == 2) {
+			roughness = mix(0.76 + variation * 0.08, 0.95, joint);
+			specular = 0.34;
+			pigment = 0.22;
+		} else {
+			color = mix(color, vec3(0.36, 0.32, 0.28), joint * 0.26);
+			roughness = 0.90;
+			specular = 0.26;
+			pigment = 0.32;
 		}
-
 		vec2 bevel = smoothstep(vec2(joint_width), vec2(joint_width) + pixel, edge)
 			* (1.0 - smoothstep(vec2(joint_width) + pixel,
-				vec2(joint_width + 0.035) + pixel, edge));
-		vec2 slope = (step(0.5, cell) * 2.0 - 1.0) * bevel * 0.13;
-		vec3 world_facing = abs(normalize(world_normal));
-		vec3 tile_bump = world_facing.y > 0.5 ? vec3(slope.x, 0.0, slope.y) :
-			(world_facing.x > 0.5 ? vec3(0.0, slope.y, slope.x) : vec3(slope, 0.0));
-		NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * tile_bump);
+				vec2(joint_width + 0.04) + pixel, edge));
+		vec2 slope = (step(0.5, cell) * 2.0 - 1.0) * bevel;
+		NORMAL = apply_bump(NORMAL, VIEW_MATRIX, slope, finish == 1 ? 0.20 : 0.16);
 	} else if (finish == 3) {
-		color *= 1.0 + fine * 0.33 + (noise(surface * 8.8) - 0.5) * 0.10
-			+ (noise(surface * 0.41) - 0.5) * 0.11;
-		roughness = 0.93;
-		pigment = 0.32;
+		float macro_patch = noise(surface * 0.22);
+		float damp_track = smoothstep(0.42, 0.72, noise(surface * vec2(0.18, 0.55)));
+		float aggregate = (noise(surface * 22.0) - 0.5) * 0.09;
+		float is_dark_tarmac = 1.0 - smoothstep(0.15, 0.27, dot(tint.rgb, vec3(0.2126, 0.7152, 0.0722)));
+		color *= 0.92 + macro_patch * 0.14 + fine * 0.22 + aggregate;
+		color *= mix(1.0, 0.87, damp_track * 0.45 * is_dark_tarmac);
+		roughness = mix(0.92, 0.56, damp_track * 0.75 * is_dark_tarmac);
+		specular = mix(0.30, 0.56, damp_track * is_dark_tarmac);
+		pigment = 0.24;
+		NORMAL = apply_bump(NORMAL, VIEW_MATRIX, vec2(fine, aggregate * 4.0), 0.06);
 	} else if (finish == 4) {
-		color *= 0.90 + noise(surface * 2.3) * 0.12;
-		roughness = 0.40;
-		specular = 0.33;
-		pigment = 0.16;
+		float reflection_band = noise(surface * 0.60) * 0.14 + (noise(surface * 2.4) - 0.5) * 0.08;
+		color *= 0.90 + reflection_band;
+		roughness = 0.12;
+		metallic = 0.22;
+		specular = 0.82;
+		pigment = 0.06;
 	} else if (finish == 5) {
-		color *= 1.0 + fine * grain * 0.22;
-		roughness = 0.74;
-		pigment = 0.19;
+		color *= 1.0 + fine * grain * 0.20 + (macro_n - 0.5) * 0.04;
+		roughness = 0.46;
+		specular = 0.48;
+		pigment = 0.14;
 	} else if (finish == 6) {
-		color *= 1.0 + fine * grain;
-		roughness = 0.96;
-		pigment = 0.20 + grain * 0.23;
+		color *= 1.0 + fine * grain * 0.65;
+		roughness = 0.88;
+		specular = 0.22;
+		pigment = 0.14 + grain * 0.16;
 	} else if (finish == 7) {
 		float spiral = fract(UV.x + UV.y * 3.15);
 		color = spiral < 0.24 ? vec3(0.62, 0.20, 0.16) :
 			(spiral < 0.50 || spiral > 0.74 ? vec3(0.72, 0.67, 0.57) : vec3(0.23, 0.32, 0.39));
-		roughness = 0.57;
-		pigment = 0.12;
+		roughness = 0.24;
+		specular = 0.65;
+		pigment = 0.08;
 	} else if (finish == 8) {
-		roughness = 0.61;
-		specular = 0.30;
-		pigment = 0.074;
+		roughness = 0.26;
+		specular = 0.64;
+		pigment = 0.05;
 	} else if (finish == 9) {
 		float brushing = noise(surface * vec2(6.0, 155.0)) - 0.5;
 		brushing *= 1.0 - smoothstep(0.23, 1.7, fwidth(surface.y * 155.0));
-		color *= 1.0 + brushing * 0.10;
-		roughness = 0.60 + brushing * 0.14;
-		metallic = 0.30;
-		specular = 0.37;
-		pigment = 0.16;
-	} else if (finish == 10) {
-		color *= 1.0 + fine * 0.22 + (noise(surface * 25.0) - 0.5) * 0.08;
-		roughness = 0.63;
-		pigment = 0.19;
-	} else if (finish == 11) {
-		roughness = 0.63;
-		specular = 0.30;
+		color *= 1.0 + brushing * 0.09;
+		roughness = 0.32 + brushing * 0.12;
+		metallic = 0.64;
+		specular = 0.68;
 		pigment = 0.10;
+	} else if (finish == 10) {
+		float mineral = (noise(surface * 36.0) - 0.5) * 0.09;
+		color *= 1.0 + fine * 0.16 + mineral;
+		roughness = 0.40;
+		specular = 0.54;
+		pigment = 0.14;
+	} else if (finish == 11) {
+		roughness = use_sign_texture ? 0.42 : 0.56;
+		specular = use_sign_texture ? 0.50 : 0.38;
+		pigment = use_sign_texture ? 0.03 : 0.08;
 	} else if (finish == 12) {
-		color *= 0.96 + UV.x * 0.08;
-		roughness = 0.88;
-		specular = 0.24;
-		pigment = 0.16;
+		color *= 0.88 + UV.x * 0.18 + (macro_n - 0.5) * 0.08;
+		roughness = 0.68;
+		specular = 0.30;
+		pigment = 0.06;
 	} else if (finish == 13) {
-		roughness = 0.89;
-		specular = 0.24;
-		pigment = 0.085;
+		roughness = 0.60;
+		specular = 0.34;
+		pigment = 0.04;
 	} else if (finish == 14) {
 		float ribbon = fract(UV.x - UV.y * 2.5);
 		color = mix(vec3(0.15, 0.151, 0.145), tint.rgb, smoothstep(0.31, 0.36, ribbon)
 			* (1.0 - smoothstep(0.69, 0.73, ribbon)));
-		roughness = 0.73;
-		pigment = 0.055;
+		roughness = 0.62;
+		specular = 0.36;
+		pigment = 0.05;
+	} else if (finish == 16) {
+		vec2 bark_uv = UV.x > 0.001 || UV.y > 0.001 ? UV : vec2(surface.x * 0.75, surface.y * 0.38);
+		vec4 bark = texture(detail_texture, bark_uv);
+		color *= 0.76 + bark.r * 0.56;
+		color = mix(color, color * vec3(0.72, 0.68, 0.60), bark.g * 0.45);
+		roughness = clamp(bark.b, 0.68, 0.96);
+		specular = 0.22;
+		pigment = 0.28;
+		if (use_detail_texture) {
+			NORMAL = apply_bump(NORMAL, VIEW_MATRIX, vec2(bark.g - 0.5, (bark.r - 0.5) * 0.5), 0.14);
+		}
 	} else {
-		color *= 1.0 + fine * grain * 0.54 + (noise(surface * 2.1) - 0.5) * grain * 0.24;
+		color *= 1.0 + fine * grain * 0.42 + (macro_n - 0.5) * grain * 0.25;
+		roughness = 0.86;
+		specular = 0.32;
+	}
+
+	// Real procedural PBR detail texture sampling (albedo mottling, micro-bump & wear roughness).
+	if (use_detail_texture && finish != 4 && finish != 7 && finish != 11 && finish != 13 && finish != 14 && finish != 16) {
+		vec4 dtex = texture(detail_texture, surface * detail_uv_scale);
+		vec4 dmacro = texture(detail_texture, surface * (detail_uv_scale * 0.27) + vec2(0.17, 0.31));
+		float grime_mod = (0.76 + dtex.r * 0.48) * (0.88 + dmacro.a * 0.24);
+		color *= mix(1.0, grime_mod, detail_strength);
+		roughness = clamp(mix(roughness, dtex.b, detail_strength * 0.48), 0.12, 0.98);
+		if (finish == 0 || finish == 1 || finish == 2 || finish == 3 || finish == 10 || finish == 15) {
+			NORMAL = apply_bump(NORMAL, VIEW_MATRIX, vec2(dtex.g - 0.5, dmacro.g - 0.5), detail_strength * 0.22);
+		}
+	}
+
+	// Ground-contact dampness & subtle urban weathering along exterior masonry bases.
+	if (!local_patina && (finish == 0 || finish == 1 || finish == 2 || finish == 15) && glow < 0.05) {
+		float curb_grime = (1.0 - smoothstep(0.12, 1.05, world_at.y)) * smoothstep(-0.05, 0.16, world_at.y);
+		float streak = noise(vec2(surface.x * 1.8, surface.y * 0.45));
+		color *= 1.0 - curb_grime * (0.12 + streak * 0.14);
 	}
 
 	vec2 brush_scale = facing.y > 0.5 ? vec2(0.242, 0.211) : vec2(0.29, 0.145);
 	brush_scale *= local_patina ? 10.8 : (finish == 3 ? 1.63 : 1.0);
-	pigment *= patina_strength * (garment_weave ? 0.16 : (vertex_tone ? 0.63 : 1.0));
+	pigment *= patina_strength * (garment_weave ? 0.16 : (vertex_tone ? 0.50 : 1.0));
 	vec3 brush = texture(patina_texture, surface * brush_scale).rgb;
 	float wash = smoothstep(0.25, 0.66, dot(brush, vec3(0.68, 0.24, 0.08)));
-	float dry_grain = (brush.b - 0.42) * pigment * 0.24;
-	color *= 1.0 - pigment * (wash * 0.65 + 0.12) + dry_grain;
+	float dry_grain = (brush.b - 0.42) * pigment * 0.18;
+	color *= 1.0 - pigment * (wash * 0.46 + 0.06) + dry_grain;
+
 	fabric_sheen = 0.0;
 	if (garment_weave) {
 		float yarn = yarn_relief(UV, textile);
@@ -251,10 +317,9 @@ void fragment() {
 		float dye_tone = noise(UV * vec2(25.0, 40.0)) - 0.5;
 		float wear = textile == 2 ? 1.0 - smoothstep(0.018, 0.065, abs(surface_at.x)) : 0.0;
 		color *= 0.982 + yarn * 0.044 + thread_bundles * 0.032 + yarn_tone * 0.057 + dye_tone * 0.046 + wear * 0.058;
-		roughness = 0.91 + yarn_tone * 0.063;
-		specular = 0.14;
-		fabric_sheen = textile == 3 ? 0.035 : 0.022;
-		// Convert small yarn-height changes into view-space fiber normals.
+		roughness = 0.90 + yarn_tone * 0.06;
+		specular = 0.18;
+		fabric_sheen = textile == 3 ? 0.040 : 0.025;
 		vec3 horizontal = dFdx(VERTEX);
 		vec3 vertical = dFdy(VERTEX);
 		vec3 tangent_u = cross(vertical, NORMAL);
@@ -288,15 +353,17 @@ void fragment() {
 		roughness = mix(roughness, 0.96, chips);
 		metallic = mix(metallic, 0.0, chips);
 	}
-	float diagonal = dot(surface, vec2(8.65, 10.55)) + sin(surface.y * 21.0 + surface.x * 8.0) * 0.09;
-	float crosswise = dot(surface, vec2(-10.19, 8.12)) + sin(surface.x * 20.0 - surface.y * 7.0) * 0.08;
-	float tooth = mix(0.67, 1.0, hash_cell(floor(surface * vec2(49.0, 56.0))));
-	float lines = pencil_line(diagonal, 0.072) * 0.47 + pencil_line(crosswise, 0.052) * 0.34;
-	pencil_strokes = lines * tooth * (finish == 8 || finish == 13 || garment_weave ? 0.58 : 1.0);
+
 	matte_specular = specular;
 	float value = dot(color, vec3(0.2126, 0.7152, 0.0722));
-	ALBEDO = mix(vec3(value), color, 0.90);
-	EMISSION = ALBEDO * glow;
+	ALBEDO = mix(vec3(value), color, 0.96);
+	if (use_sign_texture) {
+		float lum = dot(ALBEDO, vec3(0.2126, 0.7152, 0.0722));
+		float boost = mix(2.35, 0.85, smoothstep(0.04, 0.65, lum));
+		EMISSION = ALBEDO * boost * glow;
+	} else {
+		EMISSION = ALBEDO * glow;
+	}
 	METALLIC = metallic;
 	ROUGHNESS = roughness;
 	SPECULAR = specular;
@@ -304,19 +371,23 @@ void fragment() {
 
 void light() {
 	float facing_light = dot(NORMAL, LIGHT);
+	float wrap_term = max(0.0, (facing_light + 0.06) / 1.06);
 	float direct = max(0.0, facing_light) * ATTENUATION;
 	vec3 energy = LIGHT_COLOR / PI;
 	float bounced = 0.0;
 	if (LIGHT_IS_DIRECTIONAL) {
-		float cast_shadow = 1.0 - smoothstep(0.20, 0.91, ATTENUATION);
-		float form_shadow = 1.0 - smoothstep(-0.08, 0.15, facing_light);
-		float shadow = max(cast_shadow, form_shadow);
-		// Reserve a little direction-independent fill so graphite can darken the shaded surface.
-		bounced = 0.49 * (1.0 - shadow * pencil_strokes * shadow_hatching);
+		// Subtle dusty sky wrap only on directional light so interiors & alcoves keep realistic contrast.
+		bounced = 0.042 * wrap_term * (0.60 + 0.40 * clamp(NORMAL.y * 0.5 + 0.5, 0.0, 1.0));
 	}
 	DIFFUSE_LIGHT += (direct + bounced) * energy;
-	float highlight = pow(max(0.0, dot(NORMAL, normalize(LIGHT + VIEW))), mix(40.0, 7.0, ROUGHNESS));
-	vec3 reflection = mix(vec3(0.055 * matte_specular), ALBEDO * 0.24, METALLIC);
+
+	vec3 half_vec = normalize(LIGHT + VIEW);
+	float ndoth = max(0.0, dot(NORMAL, half_vec));
+	float shininess = mix(240.0, 10.0, ROUGHNESS);
+	float highlight = pow(ndoth, shininess) * mix(1.0, 0.18, ROUGHNESS);
+	float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
+	vec3 f0 = mix(vec3(0.04 * matte_specular), ALBEDO * 0.65, METALLIC);
+	vec3 reflection = f0 + (vec3(0.18) - f0) * fresnel * (1.0 - ROUGHNESS * 0.75);
 	SPECULAR_LIGHT += energy * reflection * highlight * direct * SPECULAR_AMOUNT;
 	float grazing = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	SPECULAR_LIGHT += energy * ALBEDO * grazing * fabric_sheen * direct;

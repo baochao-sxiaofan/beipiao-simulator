@@ -116,14 +116,6 @@ func _cycle_hub(frame: Transform3D, center: Vector3, radius: float, thickness: f
 	primitive(disc, frame * center, key).basis = frame.basis * Basis(Vector3.RIGHT, PI / 2.0)
 
 
-func _cycle_mudguard(frame: Transform3D, center: Vector3, radius: float, key: String) -> void:
-	var station: Array[Vector4] = []
-	for i in range(11):
-		var phase := lerpf(2.50, 0.68, i / 10.0)
-		station.append(Vector4(center.x + cos(phase) * radius, center.y + sin(phase) * radius, 0.011, 0.039))
-	_scooter_loft(frame, station, key, "BicycleFittedMudguard")
-
-
 func _cycle_collision(at: Vector3, yaw: float, half_length: float, half_width: float) -> void:
 	var width := absf(cos(yaw)) * half_length + absf(sin(yaw)) * half_width
 	var depth := absf(sin(yaw)) * half_length + absf(cos(yaw)) * half_width
@@ -172,6 +164,48 @@ func _roast_cart() -> void:
 	var menu := at + Vector3(-0.542, 0.719, 0.479)
 	beveled_panel(menu, Vector3(0.92, 0.228, 0.036), 0.010, board)
 	text_front("烤玉米 · 烤山芋", menu + Vector3(0, 0.001, 0.025), 0.115, Color("#e8d9bc"))
+	# Curved sheet-metal rear mudguard fenders, front bicycle fender, bell & mirror + small handlebar bag
+	for side: float in [-1.0, 1.0]:
+		_cycle_mudguard(frame.translated_local(Vector3(0.0, 0.0, side * 0.476)), Vector3(-0.600, 0.341, 0.0), 0.365, oxidized)
+	_cycle_mudguard(frame, Vector3(0.897, 0.323, 0.0), 0.345, oxidized)
+	block(at + Vector3(0.60, 0.88, -0.22), Vector3(0.06, 0.15, 0.03), coal)
+	block(at + Vector3(0.60, 1.07, -0.22), Vector3(0.045, 0.035, 0.045), tray)
+	bar(at + Vector3(0.62, 1.05, 0.23), at + Vector3(0.65, 1.17, 0.25), 0.012, tones.black)
+	block(at + Vector3(0.65, 1.19, 0.25), Vector3(0.022, 0.075, 0.11), tones.black)
+	# Overhead iron stall canopy posts + weathered striped awning + warm tungsten hanging bulb
+	var tarp_red := ink("CartCanopyRed", Color("#8c443c"), 6, 0.26)
+	var warm_bulb := ink("CartWarmLamp", Color("#f2ca82"), 0, 0.06)
+	register_night_glow(warm_bulb, 0.0, 1.15)
+	for cx: float in [-1.14, 0.02]:
+		for cz: float in [-0.44, 0.44]:
+			bar(at + Vector3(cx, 0.84, cz), at + Vector3(cx, 1.88, cz), 0.026, oxidized)
+	var awning_tilt := Basis(Vector3.RIGHT, 0.10)
+	for si in range(5):
+		block(at + Vector3(-0.56 + float(si) * 0.26, 1.89, 0.0), Vector3(0.255, 0.032, 1.08),
+			tarp_red if si % 2 == 0 else board, awning_tilt)
+	bar(at + Vector3(-0.58, 1.88, 0.0), at + Vector3(-0.58, 1.66, 0.0), 0.012, tones.black)
+	var lamp := SphereMesh.new()
+	lamp.radius = 0.052
+	lamp.height = 0.095
+	primitive(lamp, at + Vector3(-0.58, 1.62, 0.0), warm_bulb)
+	_add_night_lamp(at + Vector3(-0.58, 1.54, 0.0), Color("#ffcb7d"), 1.25, 3.6)
+	# Stainless utensil cup, chili-oil/sugar jars & coal chimney vent
+	var skewer_cup := CylinderMesh.new()
+	skewer_cup.top_radius = 0.044
+	skewer_cup.bottom_radius = 0.038
+	skewer_cup.height = 0.16
+	primitive(skewer_cup, at + Vector3(0.03, 0.97, -0.30), tray)
+	for ji in range(2):
+		var jar := CylinderMesh.new()
+		jar.top_radius = 0.038
+		jar.bottom_radius = 0.038
+		jar.height = 0.11
+		primitive(jar, at + Vector3(0.04, 0.94, 0.12 + float(ji) * 0.13), board if ji == 0 else tarp_red)
+	var chimney := CylinderMesh.new()
+	chimney.top_radius = 0.042
+	chimney.bottom_radius = 0.046
+	chimney.height = 0.72
+	primitive(chimney, at + Vector3(-1.08, 1.18, -0.34), coal)
 	var grill := at + Vector3(-0.844, 0.926, -0.025)
 	block(grill, Vector3(0.552, 0.108, 0.646), coal)
 	for i in range(11):

@@ -13,23 +13,40 @@
 [ext_resource type="Script" path="res://street/street_west_district.gd" id="11"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_overcast"]
-sky_top_color = Color(0.39, 0.44, 0.49, 1)
-sky_horizon_color = Color(0.57, 0.59, 0.61, 1)
-ground_bottom_color = Color(0.22, 0.215, 0.21, 1)
-ground_horizon_color = Color(0.54, 0.55, 0.55, 1)
-sun_angle_max = 0.0
+sky_top_color = Color(0.36, 0.35, 0.31, 1)
+sky_horizon_color = Color(0.56, 0.50, 0.40, 1)
+sky_curve = 0.24
+ground_bottom_color = Color(0.24, 0.22, 0.19, 1)
+ground_horizon_color = Color(0.46, 0.41, 0.33, 1)
+sun_angle_max = 18.0
 
 [sub_resource type="Sky" id="Sky_overcast"]
 sky_material = SubResource("ProceduralSkyMaterial_overcast")
 
 [sub_resource type="Environment" id="Environment_day"]
-background_mode = 1
-background_color = Color(0.33, 0.318, 0.29, 1)
+background_mode = 2
+background_color = Color(0.49, 0.45, 0.37, 1)
 sky = SubResource("Sky_overcast")
 ambient_light_source = 2
-ambient_light_color = Color(0.83, 0.834, 0.85, 1)
-ambient_light_energy = 0.34
+ambient_light_color = Color(0.58, 0.53, 0.44, 1)
+ambient_light_energy = 0.24
+ambient_light_sky_contribution = 0.45
 reflected_light_source = 1
+ssao_enabled = true
+ssao_radius = 1.15
+ssao_intensity = 1.85
+glow_enabled = true
+glow_intensity = 0.45
+glow_bloom = 0.18
+fog_enabled = true
+fog_mode = 1
+fog_light_color = Color(0.53, 0.48, 0.38, 1)
+fog_light_energy = 0.82
+fog_sun_scatter = 0.24
+fog_density = 0.011
+fog_sky_affect = 0.65
+fog_depth_begin = 14.0
+fog_depth_end = 98.0
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_depthInk"]
 render_priority = -120
@@ -51,17 +68,19 @@ environment = SubResource("Environment_day")
 
 [node name="OvercastSun" type="DirectionalLight3D" parent="." unique_id=909345179]
 transform = Transform3D(0.88294756, -0.3488854, 0.3141378, 0, 0.66913056, 0.74314487, -0.46947157, -0.656158, 0.5908072, 0, 0, 0)
-light_color = Color(0.935, 0.914, 0.876, 1)
-light_energy = 0.43
+light_color = Color(0.90, 0.78, 0.59, 1)
+light_energy = 0.60
 shadow_enabled = true
-shadow_bias = 0.18
-shadow_normal_bias = 1.06
-shadow_blur = 1.35
-directional_shadow_mode = 1
-directional_shadow_split_1 = 0.36
+shadow_bias = 0.04
+shadow_normal_bias = 0.35
+shadow_blur = 1.55
+directional_shadow_mode = 2
+directional_shadow_split_1 = 0.15
+directional_shadow_split_2 = 0.38
+directional_shadow_split_3 = 0.68
 directional_shadow_blend_splits = true
-directional_shadow_fade_start = 0.85
-directional_shadow_max_distance = 26.0
+directional_shadow_fade_start = 0.88
+directional_shadow_max_distance = 78.0
 
 [node name="Frontages" type="Node3D" parent="." unique_id=703169749]
 script = ExtResource("2")

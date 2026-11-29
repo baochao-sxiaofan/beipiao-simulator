@@ -10,29 +10,29 @@ func _ready() -> void:
 	random.seed = 67413
 	bold_font = Typeface.at_weight(850)
 	paint = {
-		"tile": ink("WdCreamTile", Color("#efe6d4"), 1, 0.14),
-		"cream": ink("WdWarmWall", Color("#e6decb"), 0, 0.15),
-		"cement": ink("WdCorniceConcrete", Color("#c8c2b6"), 0, 0.17),
-		"base": ink("WdGranitePlinth", Color("#aca79c"), 10, 0.16),
-		"pillar_stone": ink("WdPortalGranite", Color("#ded8cb"), 10, 0.14),
-		"soffit": ink("WdSoffit", Color("#e2dcd0"), 0, 0.13),
-		"roof": ink("WdRoofDeck", Color("#9a9488"), 3, 0.22),
+		"tile": ink("WdCreamTile", Color("#cec2ab"), 1, 0.18),
+		"cream": ink("WdWarmWall", Color("#c6baa3"), 0, 0.18),
+		"cement": ink("WdCorniceConcrete", Color("#a9a294"), 0, 0.20),
+		"base": ink("WdGranitePlinth", Color("#908b80"), 10, 0.18),
+		"pillar_stone": ink("WdPortalGranite", Color("#bfb7a8"), 10, 0.16),
+		"soffit": ink("WdSoffit", Color("#b8b1a3"), 0, 0.15),
+		"roof": ink("WdRoofDeck", Color("#878175"), 3, 0.24),
 		"dark": ink("WdCharcoal", Color("#323639"), 5, 0.18),
 		"frame": ink("WdMullionDark", Color("#343a40"), 5, 0.14),
-		"aluminum": ink("WdAluminum", Color("#b4b8b6"), 9, 0.14),
-		"shutter": ink("WdShutter", Color("#c0c2be"), 9, 0.18),
+		"aluminum": ink("WdAluminum", Color("#a2a6a3"), 9, 0.16),
+		"shutter": ink("WdShutter", Color("#aeaead"), 9, 0.20),
 		"gasket": ink("WdGasket", Color("#2b2d2e"), 11),
-		"threshold": ink("WdThreshold", Color("#cbc4b8"), 10, 0.16),
-		"riser": ink("WdRiser", Color("#a29c91"), 10, 0.18),
-		"light": ink("WdLightTrim", Color("#ebe5d8"), 0, 0.13),
+		"threshold": ink("WdThreshold", Color("#b3aba0"), 10, 0.18),
+		"riser": ink("WdRiser", Color("#8d877c"), 10, 0.20),
+		"light": ink("WdLightTrim", Color("#cfc7b8"), 0, 0.16),
 		"iron": ink("WdIronwork", Color("#434849"), 5, 0.19),
-		"glass": ink("WdWindowGlass", Color("#5c747a"), 4, 0.16),
-		"interior": ink("WdRoomShadow", Color("#76746c"), 0, 0.14),
-		"wood": ink("WdOakWood", Color("#ad8154"), 5, 0.20),
-		"wood_light": ink("WdLightOak", Color("#cfac7e"), 5, 0.16),
-		"silver": ink("WdBrushedSilver", Color("#c6c5be"), 9, 0.14),
-		"brick": ink("WdBrick", Color("#a66e56"), 1, 0.22),
-		"bulb": ink("WdWarmBulb", Color("#f5e6be"), 0, 0.08),
+		"glass": ink("WdWindowGlass", Color("#566b70"), 4, 0.16),
+		"interior": ink("WdRoomShadow", Color("#64625a"), 0, 0.14),
+		"wood": ink("WdOakWood", Color("#9f764c"), 5, 0.22),
+		"wood_light": ink("WdLightOak", Color("#bd9c72"), 5, 0.18),
+		"silver": ink("WdBrushedSilver", Color("#b2b0a8"), 9, 0.16),
+		"brick": ink("WdBrick", Color("#99654e"), 1, 0.22),
+		"bulb": ink("WdWarmBulb", Color("#f2dfae"), 0, 0.08),
 	}
 	# Populate scooter base tones required by street_scooter.gd
 	tones = {
@@ -62,9 +62,9 @@ func _ready() -> void:
 		"gym_floor": ink("WdGymRubber", Color("#383b3e"), 3, 0.22),
 		"gym_accent": ink("WdGymOrange", Color("#de7232"), 5, 0.15),
 		"book_green": ink("WdBookForestGreen", Color("#265c44"), 5, 0.16),
-		"lobby_floor": ink("WdLobbyTravertine", Color("#e2dac9"), 10, 0.12),
-		"showroom_floor": ink("WdShowroomTile", Color("#e6dfd0"), 10, 0.12),
-		"showroom_wall": ink("WdShowroomWall", Color("#f2ece0"), 0, 0.12),
+		"lobby_floor": ink("WdLobbyTravertine", Color("#c9c0ae"), 10, 0.14),
+		"showroom_floor": ink("WdShowroomTile", Color("#cec6b6"), 10, 0.14),
+		"showroom_wall": ink("WdShowroomWall", Color("#d6cebe"), 0, 0.14),
 		"curtain": ink("WdSheerCurtain", Color("#eae4d7"), 6, 0.14),
 		"lightbox": ink("WdBacklitPoster", Color("#dcf0ff"), 0, 0.05),
 		"mat_blue": ink("WdRepairMatBlue", Color("#3d74a3"), 5, 0.16),
@@ -90,15 +90,15 @@ func _ready() -> void:
 		"park_stone": ink("WdParkStone", Color("#9a958b"), 10, 0.22),
 		"park_green": ink("WdParkPostGreen", Color("#3e5546"), 5, 0.20),
 		"lantern": ink("WdParkLantern", Color("#e5be78"), 8, 0.10),
-		"trunk": ink("WdTreeBark", Color("#787061"), 5, 0.38),
+		"trunk": ink("WdTreeBark", Color("#787061"), 16, 0.38),
 	}
-	materials[wd.warm_glow].set_shader_parameter("glow", 0.78)
-	materials[wd.cool_glow].set_shader_parameter("glow", 0.76)
-	materials[wd.lightbox].set_shader_parameter("glow", 0.72)
-	materials[wd.lantern].set_shader_parameter("glow", 0.80)
-	materials[paint.bulb].set_shader_parameter("glow", 0.78)
-	materials[wd.curtain].set_shader_parameter("glow", 0.16)
-	materials[wd.showroom_wall].set_shader_parameter("glow", 0.24)
+	register_night_glow(wd.warm_glow, 0.0, 1.15)
+	register_night_glow(wd.cool_glow, 0.0, 0.95)
+	register_night_glow(wd.lightbox, 0.0, 0.85)
+	register_night_glow(wd.lantern, 0.0, 1.25)
+	register_night_glow(paint.bulb, 0.0, 1.20)
+	register_night_glow(wd.curtain, 0.0, 0.35)
+	register_night_glow(wd.showroom_wall, 0.0, 0.20)
 	materials[paint.tile].set_shader_parameter("patina_strength", 0.55)
 	materials[paint.pillar_stone].set_shader_parameter("patina_strength", 0.58)
 	materials[paint.cement].set_shader_parameter("patina_strength", 0.62)
@@ -114,66 +114,66 @@ func _west_intersection_road() -> void:
 	var wr_w := Layout.WEST_ROAD_WEST
 	var wr_e := Layout.WEST_ROAD_EAST
 	var wr_mid := (wr_w + wr_e) * 0.5
-	# North-South asphalt road on the west side of the L-shaped vocational school
+	var corner_r := 5.80
+	var c_cx := wr_e + corner_r # -88.00
+	var c_cz := -corner_r       # -5.80
+	# North-South asphalt road on the west side of the L-shaped vocational school (width stays 9.00m!)
 	span(wr_w, wr_e, -0.14, 0.00, Layout.BRANCH_END_NORTH, Layout.BRANCH_END_SOUTH, wd.road)
-	# East sidewalk along the vertical arm of the L, stopping at z = -4.20 for the rounded corner!
-	span(wr_e, Layout.WEST_SCHOOL_LEFT + 0.10, -0.06, 0.15, Layout.BRANCH_END_NORTH, -4.20, wd.paving)
-	span(wr_e, wr_e + 0.22, 0.015, 0.158, Layout.BRANCH_END_NORTH, -4.20, wd.curb)
+	# Widened East sidewalk along vertical arm of the L (wr_e .. -89.20 = 4.60m wide)
+	span(wr_e, Layout.WEST_SCHOOL_LEFT + 0.10, -0.06, 0.15, Layout.BRANCH_END_NORTH, c_cz, wd.paving)
+	emit_curb_run(Layout.BRANCH_END_NORTH, c_cz, wr_e, wr_e + 0.22, 0.015, 0.160, -1.0, false, wd.curb)
 
-	# Smooth rounded sidewalk corner (center (-87.80, -4.20), radius 4.20m) + asphalt fill outside the curve!
-	span(wr_e - 0.05, -87.75, -0.14, 0.00, -4.25, Layout.ROAD_NORTH_EDGE + 0.05, wd.road)
-	span(-87.80, -82.20, -0.06, 0.15, -11.20, Layout.ROAD_NORTH_EDGE, wd.paving)
-	span(-89.30, -87.80, -0.06, 0.15, -11.20, -4.20, wd.paving)
+	# Smooth rounded sidewalk corner tangent to both wr_e (-93.80) and ROAD_NORTH_EDGE (0.0)
+	span(wr_e - 0.05, c_cx + 0.05, -0.14, 0.00, c_cz - 0.05, Layout.ROAD_NORTH_EDGE + 0.05, wd.road)
+	span(c_cx, -82.20, -0.06, 0.15, -12.80, Layout.ROAD_NORTH_EDGE, wd.paving)
+	span(-89.30, c_cx, -0.06, 0.15, -12.80, c_cz, wd.paving)
 	var corner_pad := CylinderMesh.new()
-	corner_pad.top_radius = 4.20
-	corner_pad.bottom_radius = 4.20
+	corner_pad.top_radius = corner_r
+	corner_pad.bottom_radius = corner_r
 	corner_pad.height = 0.21
 	corner_pad.radial_segments = 28
-	primitive(corner_pad, Vector3(-87.80, 0.045, -4.20), wd.paving)
-	# Curved corner curb with yellow-and-black diagonal warning blocks at the apex (matching reference photo!)
-	var curb_segs := 14
+	primitive(corner_pad, Vector3(c_cx, 0.045, c_cz), wd.paving)
+	var curb_segs := 16
 	for i in range(curb_segs):
 		var phi := (float(i) + 0.5) * (PI * 0.5) / float(curb_segs)
-		var r_mid := 4.09
-		var cx := -87.80 - cos(phi) * r_mid
-		var cz := -4.20 + sin(phi) * r_mid
-		var chord := (PI * 0.5 * 4.20) / float(curb_segs) + 0.03
-		var is_warn := i >= 4 and i <= 9
+		var r_mid := corner_r - 0.11
+		var cx := c_cx - cos(phi) * r_mid
+		var cz := c_cz + sin(phi) * r_mid
+		var chord := (PI * 0.5 * corner_r) / float(curb_segs) + 0.03
+		var is_warn := i >= 5 and i <= 10
 		var cmat: String = (wd.yellow if i % 2 == 0 else paint.dark) if is_warn else wd.curb
 		block(Vector3(cx, 0.088, cz), Vector3(chord, 0.144, 0.22), cmat, Basis(Vector3.UP, phi - PI * 0.5))
 
-	# East sidewalk south of Shangmao Street down past the pocket park to Wenming Road
+	# East sidewalk south of Shangmao Street down past the pocket park to Wenming Road (4.60m wide)
 	span(wr_e, Layout.WEST_SCHOOL_LEFT + 0.06, -0.06, 0.15, Layout.ROAD_SOUTH_EDGE, Layout.WENMING_ROAD_NORTH, wd.paving)
-	span(wr_e, wr_e + 0.22, 0.015, 0.158, Layout.ROAD_SOUTH_EDGE, Layout.RIVER_NORTH_EDGE, wd.curb)
-	span(wr_e, wr_e + 0.22, 0.015, 0.158, Layout.RIVER_SOUTH_EDGE, Layout.WENMING_ROAD_NORTH, wd.curb)
-	# West sidewalk along the far-west edge of the north-south road
-	span(wr_w - 3.6, wr_w, -0.06, 0.15, Layout.BRANCH_END_NORTH, Layout.ROAD_NORTH_EDGE, wd.paving)
-	span(wr_w - 0.22, wr_w, 0.015, 0.158, Layout.BRANCH_END_NORTH, Layout.ROAD_NORTH_EDGE, wd.curb)
-	span(wr_w - 3.6, wr_w, -0.06, 0.15, Layout.ROAD_SOUTH_EDGE, Layout.WENMING_ROAD_NORTH, wd.paving)
-	span(wr_w - 0.22, wr_w, 0.015, 0.158, Layout.ROAD_SOUTH_EDGE, Layout.RIVER_NORTH_EDGE, wd.curb)
-	span(wr_w - 0.22, wr_w, 0.015, 0.158, Layout.RIVER_SOUTH_EDGE, Layout.WENMING_ROAD_NORTH, wd.curb)
+	emit_curb_run(Layout.ROAD_SOUTH_EDGE, Layout.RIVER_NORTH_EDGE, wr_e, wr_e + 0.22, 0.015, 0.160, -1.0, false, wd.curb, true, false, Layout.ROAD_SOUTH_EDGE, Layout.RIVER_NORTH_EDGE, wd.yellow, paint.dark)
+	emit_curb_run(Layout.RIVER_SOUTH_EDGE, Layout.WENMING_ROAD_NORTH, wr_e, wr_e + 0.22, 0.015, 0.160, -1.0, false, wd.curb, false, true, Layout.RIVER_SOUTH_EDGE, Layout.WENMING_ROAD_NORTH, wd.yellow, paint.dark)
+	# Widened West sidewalk along far-west edge of north-south road (4.80m wide)
+	span(wr_w - 4.8, wr_w, -0.06, 0.15, Layout.BRANCH_END_NORTH, Layout.ROAD_NORTH_EDGE, wd.paving)
+	emit_curb_run(Layout.BRANCH_END_NORTH, Layout.ROAD_NORTH_EDGE, wr_w - 0.22, wr_w, 0.015, 0.160, 1.0, false, wd.curb, false, true, Layout.BRANCH_END_NORTH, Layout.ROAD_NORTH_EDGE, wd.yellow, paint.dark)
+	span(wr_w - 4.8, wr_w, -0.06, 0.15, Layout.ROAD_SOUTH_EDGE, Layout.WENMING_ROAD_NORTH, wd.paving)
+	emit_curb_run(Layout.ROAD_SOUTH_EDGE, Layout.RIVER_NORTH_EDGE, wr_w - 0.22, wr_w, 0.015, 0.160, 1.0, false, wd.curb, true, false, Layout.ROAD_SOUTH_EDGE, Layout.RIVER_NORTH_EDGE, wd.yellow, paint.dark)
+	emit_curb_run(Layout.RIVER_SOUTH_EDGE, Layout.WENMING_ROAD_NORTH, wr_w - 0.22, wr_w, 0.015, 0.160, 1.0, false, wd.curb, false, true, Layout.RIVER_SOUTH_EDGE, Layout.WENMING_ROAD_NORTH, wd.yellow, paint.dark)
 
 	# Dashed yellow centerline along West North-South Road
-	for i in range(34):
-		var z := -48.0 + float(i) * 3.0
+	for i in range(36):
+		var z := -51.0 + float(i) * 3.0
 		var in_main := z >= Layout.ROAD_NORTH_EDGE - 3.2 and z <= Layout.ROAD_SOUTH_EDGE + 1.8
 		var in_wm := z >= Layout.WENMING_ROAD_NORTH - 1.8 and z <= Layout.WENMING_ROAD_SOUTH + 1.8
 		if not in_main and not in_wm:
 			block(Vector3(wr_mid, 0.008, z), Vector3(0.10, 0.015, 1.60), wd.yellow)
 
 	# Zebra crosswalks matching the reference photo:
-	# 1) Side-street crosswalk on the left (across North-South road)
 	for i in range(10):
 		var sx := wr_w + 0.75 + float(i) * 0.82
 		block(Vector3(sx, 0.012, -2.45), Vector3(0.38, 0.014, 2.30), wd.white)
 		block(Vector3(sx, 0.012, Layout.ROAD_SOUTH_EDGE + 1.45), Vector3(0.36, 0.014, 2.15), wd.white)
-	# 2) Wide main-street crosswalk across Shangmao Street in front of the school & curved corner
 	for i in range(11):
 		var sz := Layout.ROAD_NORTH_EDGE + 0.65 + float(i) * 0.76
-		block(Vector3(-78.5, 0.012, sz), Vector3(3.40, 0.014, 0.34), wd.white)
+		block(Vector3(-80.0, 0.012, sz), Vector3(3.40, 0.014, 0.34), wd.white)
 
-	span(Layout.ROAD_END_WEST, wr_w - 3.6, -0.06, 0.15, -42.0, Layout.ROAD_NORTH_EDGE, wd.paving)
-	span(Layout.ROAD_END_WEST, wr_w - 3.6, -0.06, 0.15, Layout.RIVER_SOUTH_EDGE, Layout.WENMING_ROAD_NORTH, wd.paving)
+	span(Layout.ROAD_END_WEST, wr_w - 4.8, -0.06, 0.15, -45.0, Layout.ROAD_NORTH_EDGE, wd.paving)
+	span(Layout.ROAD_END_WEST, wr_w - 4.8, -0.06, 0.15, Layout.RIVER_SOUTH_EDGE, Layout.WENMING_ROAD_NORTH, wd.paving)
 	finish_section()
 
 
@@ -185,10 +185,10 @@ func _vocational_school_l_building() -> void:
 	begin_section(self, "VocationalSchoolLComplex")
 	var x_left := Layout.WEST_SCHOOL_LEFT   # -89.20
 	var x_right := Layout.WEST_SCHOOL_RIGHT # -50.00
-	var z_front := Layout.SHOPFRONT_LINE    # -4.38
-	var z_mid_rear := -16.20
+	var z_front := Layout.SHOPFRONT_LINE    # -5.98
+	var z_mid_rear := -17.80
 	var x_wing_east := -78.40
-	var z_north := -38.40
+	var z_north := -40.00
 
 	camera_covers[section] = AABB(
 		Vector3(x_left, F1_TOP, z_north),
@@ -219,7 +219,7 @@ func _vocational_school_l_building() -> void:
 	span(-79.22, -64.80, 0.15, F1_TOP, z_mid_rear, z_front - 9.35, paint.cream)
 	span(-64.80, -57.50, 0.15, F1_TOP, z_mid_rear, z_front - 6.25, paint.cream)
 	span(-57.50, x_right, 0.15, F1_TOP, z_mid_rear, z_front - 6.25, paint.cream)
-	span(x_left + 2.20, x_wing_east, 0.15, F1_TOP, z_north, -11.40, paint.cream)
+	span(x_left + 2.20, x_wing_east, 0.15, F1_TOP, z_north, z_front - 7.02, paint.cream)
 
 	# --- 2. Curved SW Corner Upper Facade (2F-4F) + 7 Curved + 2 Flat Narrow Twin-Pane Windows ---
 	_build_curved_corner_upper(z_front)
@@ -357,8 +357,8 @@ func _build_flat_south_upper(z_front: float, x_right: float) -> void:
 
 
 func _build_west_side_wing(x_left: float, z_curve_end: float, z_north: float) -> void:
-	# 5 stepped bays receding north along the side street (z = -10.78 .. -38.40), with AC outdoor units on piers!
-	var bay_zs: Array[float] = [z_curve_end, -16.2, -21.7, -27.2, -32.8, z_north]
+	# 5 stepped bays receding north along the side street, with AC outdoor units on piers!
+	var bay_zs: Array[float] = [z_curve_end, -17.8, -23.3, -28.8, -34.4, z_north]
 	for b in range(bay_zs.size() - 1):
 		var bz1: float = bay_zs[b]     # south-most of bay
 		var bz0: float = bay_zs[b + 1] # north-most of bay
@@ -402,7 +402,7 @@ func _build_west_side_wing(x_left: float, z_curve_end: float, z_north: float) ->
 		for m in [-0.25, 0.0, 0.25]:
 			block(Vector3(x_left - 0.045, 2.38, bmid + m * (bw - 1.45)), Vector3(0.05, 1.14, 0.045), paint.frame)
 		block(Vector3(x_left - 0.07, 1.72, bmid), Vector3(0.18, 0.07, bw - 1.25), paint.cement)
-	solid(x_left, -78.40, z_north, -11.35)
+	solid(x_left, -78.40, z_north, z_curve_end - 0.57)
 
 
 func _narrow_twin_window(frame: Transform3D, w: float, h: float, lit: bool, curtain_left: bool) -> void:
@@ -450,20 +450,18 @@ func _wide_classroom_window_south(x: float, y0: float, front: float, w: float, h
 
 
 func _ac_unit_west(x_face: float, y: float, z: float) -> void:
-	block(Vector3(x_face - 0.21, y + 0.25, z), Vector3(0.30, 0.50, 0.74), paint.light)
-	block(Vector3(x_face - 0.37, y + 0.25, z - 0.10), Vector3(0.03, 0.36, 0.36), paint.dark)
-	for bz: float in [-0.26, 0.26]:
-		bar(Vector3(x_face - 0.02, y, z + bz), Vector3(x_face - 0.34, y, z + bz), 0.02, paint.iron)
-		bar(Vector3(x_face - 0.02, y, z + bz), Vector3(x_face - 0.02, y - 0.20, z + bz), 0.02, paint.iron)
+	build_ac_unit(x_face, y, z, paint.light, paint.dark, paint.silver, paint.iron)
 
 
 # ==============================================================================
 # 1F STOREFRONT 1 (Curved SW Corner): 捷达电动自行车专卖 (Reusing Existing E-Bikes!)
 # ==============================================================================
 func _bay_corner_ebike_showroom(x_end: float, front: float) -> void:
+	var dz := front + 4.38
+	var rear_z := -11.35 + dz
 	# Hollow Showroom Floor & Ceiling strictly bounded inside R_CORNER (no square corner overhang!)
-	span(CORNER_CX, x_end, 0.15, 0.19, -11.35, front - 0.06, wd.showroom_floor)
-	span(-89.12, CORNER_CX, 0.15, 0.19, -11.35, CORNER_CZ, wd.showroom_floor)
+	span(CORNER_CX, x_end, 0.15, 0.19, rear_z, front - 0.06, wd.showroom_floor)
+	span(-89.12, CORNER_CX, 0.15, 0.19, rear_z, CORNER_CZ, wd.showroom_floor)
 	var floor_cyl := CylinderMesh.new()
 	floor_cyl.top_radius = R_CORNER - 0.05
 	floor_cyl.bottom_radius = R_CORNER - 0.05
@@ -471,8 +469,8 @@ func _bay_corner_ebike_showroom(x_end: float, front: float) -> void:
 	floor_cyl.radial_segments = 32
 	primitive(floor_cyl, Vector3(CORNER_CX, 0.17, CORNER_CZ), wd.showroom_floor)
 
-	span(CORNER_CX, x_end, 3.04, F1_TOP, -11.35, front - 0.06, paint.soffit)
-	span(-89.12, CORNER_CX, 3.04, F1_TOP, -11.35, CORNER_CZ, paint.soffit)
+	span(CORNER_CX, x_end, 3.04, F1_TOP, rear_z, front - 0.06, paint.soffit)
+	span(-89.12, CORNER_CX, 3.04, F1_TOP, rear_z, CORNER_CZ, paint.soffit)
 	var ceil_cyl := CylinderMesh.new()
 	ceil_cyl.top_radius = R_CORNER - 0.05
 	ceil_cyl.bottom_radius = R_CORNER - 0.05
@@ -481,10 +479,10 @@ func _bay_corner_ebike_showroom(x_end: float, front: float) -> void:
 	primitive(ceil_cyl, Vector3(CORNER_CX, (3.04 + F1_TOP) * 0.5, CORNER_CZ), paint.soffit)
 
 	# Bright showroom interior back walls & partition wall
-	span(-89.05, x_end, 0.19, 3.04, -11.40, -11.20, wd.showroom_wall)
-	span(x_end - 0.16, x_end, 0.19, 3.04, -11.35, front - 0.06, wd.showroom_wall)
+	span(-89.05, x_end, 0.19, 3.04, rear_z - 0.05, rear_z + 0.15, wd.showroom_wall)
+	span(x_end - 0.16, x_end, 0.19, 3.04, rear_z, front - 0.06, wd.showroom_wall)
 	# Angled rear display wall with built-in wooden helmet shelves (facing SW corner!)
-	var hw_pose := Transform3D(Basis(Vector3.UP, -PI * 0.25), Vector3(-86.15, 0.19, -9.85))
+	var hw_pose := Transform3D(Basis(Vector3.UP, -PI * 0.25), Vector3(-86.15, 0.19, -9.85 + dz))
 	block(hw_pose * Vector3(0, 1.42, -0.25), Vector3(4.60, 2.84, 0.24), wd.showroom_wall, hw_pose.basis)
 	block(hw_pose * Vector3(-0.95, 1.45, -0.05), Vector3(1.55, 2.25, 0.22), paint.wood_light, hw_pose.basis)
 	var helmet_colors := [
@@ -508,8 +506,8 @@ func _bay_corner_ebike_showroom(x_end: float, front: float) -> void:
 
 	# 2 Illuminated Backlit E-Bike Poster Lightboxes (left wall & right pier, matching photo!)
 	for lb_pose: Transform3D in [
-		Transform3D(Basis(Vector3.UP, -PI * 0.36), Vector3(-87.75, 1.92, -9.55)),
-		Transform3D(Basis(Vector3.UP, -PI * 0.48), Vector3(-83.05, 1.92, -6.15)),
+		Transform3D(Basis(Vector3.UP, -PI * 0.36), Vector3(-87.75, 1.92, -9.55 + dz)),
+		Transform3D(Basis(Vector3.UP, -PI * 0.48), Vector3(-83.05, 1.92, -6.15 + dz)),
 	]:
 		block(lb_pose.origin, Vector3(0.92, 1.18, 0.06), paint.silver, lb_pose.basis)
 		block(lb_pose * Vector3(0, 0, 0.036), Vector3(0.84, 1.10, 0.015), wd.lightbox, lb_pose.basis)
@@ -521,23 +519,22 @@ func _bay_corner_ebike_showroom(x_end: float, front: float) -> void:
 
 	# Warm Ceiling Downlight Array illuminating the curved showroom
 	for dl: Vector3 in [
-		Vector3(-87.6, 3.00, -8.4), Vector3(-86.4, 3.00, -6.8), Vector3(-84.6, 3.00, -5.6),
-		Vector3(-83.4, 3.00, -5.3), Vector3(-85.8, 3.00, -8.4), Vector3(-84.2, 3.00, -7.2),
+		Vector3(-87.6, 3.00, -8.4 + dz), Vector3(-86.4, 3.00, -6.8 + dz), Vector3(-84.6, 3.00, -5.6 + dz),
+		Vector3(-83.4, 3.00, -5.3 + dz), Vector3(-85.8, 3.00, -8.4 + dz), Vector3(-84.2, 3.00, -7.2 + dz),
 	]:
 		block(dl, Vector3(0.28, 0.03, 0.28), wd.warm_glow)
+	_add_night_lamp(Vector3(-86.4, 2.75, -7.2 + dz), Color("#e8effa"), 1.05, 5.8)
+	_add_night_lamp(Vector3(-84.2, 2.75, -5.8 + dz), Color("#e8effa"), 0.95, 5.4)
 
 	# Lush Potted Palm inside the left curved glass window
-	_potted_plant(Vector3(-88.25, 0.19, -8.75), 1.45)
+	_potted_plant(Vector3(-88.25, 0.19, -8.75 + dz), 1.45)
 
 	# 5 Showroom Electric Bicycles & Scooters — directly reusing existing _step_through_ebike & _classic_scooter!
-	# Front-left hero slate-grey step-through e-bike with wire basket
-	_step_through_ebike(Vector3(-87.15, 0.19, -7.45), deg_to_rad(-132.0), Color("#6a7378"))
-	# Front-right hero warm-cream step-through e-bike with wire basket
-	_step_through_ebike(Vector3(-83.85, 0.19, -5.45), deg_to_rad(-114.0), Color("#d8d0be"))
-	# Mid-row terracotta-red, olive-green, and silver-grey display models visible through the central doors
-	_step_through_ebike(Vector3(-85.55, 0.19, -7.35), deg_to_rad(-125.0), Color("#b55744"))
-	_classic_scooter(Vector3(-86.45, 0.19, -8.35), deg_to_rad(-130.0), Color("#5c6b58"))
-	_classic_scooter(Vector3(-84.65, 0.19, -6.85), deg_to_rad(-118.0), Color("#8e9496"))
+	_step_through_ebike(Vector3(-87.15, 0.19, -7.45 + dz), deg_to_rad(-132.0), Color("#6a7378"))
+	_step_through_ebike(Vector3(-83.85, 0.19, -5.45 + dz), deg_to_rad(-114.0), Color("#d8d0be"))
+	_step_through_ebike(Vector3(-85.55, 0.19, -7.35 + dz), deg_to_rad(-125.0), Color("#b55744"))
+	_classic_scooter(Vector3(-86.45, 0.19, -8.35 + dz), deg_to_rad(-130.0), Color("#5c6b58"))
+	_classic_scooter(Vector3(-84.65, 0.19, -6.85 + dz), deg_to_rad(-118.0), Color("#8e9496"))
 
 	# Curved Slate-Blue Fascia ("捷达电动自行车专卖") + Curved Floor-to-Ceiling Glass Curtain Wall
 	var f_segs := 24
@@ -648,8 +645,8 @@ func _bay_corner_ebike_showroom(x_end: float, front: float) -> void:
 
 	# End mullion at x_end + accurate interior wall colliders (leaving curved sidewalk & open doorway 100% walkable!)
 	block(Vector3(x_end - 0.03, 1.60, front - 0.04), Vector3(0.06, 2.90, 0.10), paint.frame)
-	solid(-89.20, x_end, -11.45, -11.12)
-	solid(x_end - 0.20, x_end + 0.04, -11.35, front)
+	solid(-89.20, x_end, rear_z - 0.10, rear_z + 0.23)
+	solid(x_end - 0.20, x_end + 0.04, rear_z, front)
 	# Tight segmented colliders along the angled rear helmet wall (hw_pose)
 	for wi in range(7):
 		var w_off := lerpf(-2.1, 2.1, float(wi) / 6.0)
@@ -684,6 +681,7 @@ func _bay_feixun_repair(x0: float, x1: float, front: float) -> void:
 	span(x0, x1, 0.19, 3.02, rear_z, rear_z + 0.14, wd.showroom_wall)
 	block(Vector3(mid, 2.99, front - 1.10), Vector3(w - 0.65, 0.03, 0.28), wd.cool_glow)
 	block(Vector3(mid, 2.99, front - 2.35), Vector3(w - 0.65, 0.03, 0.28), wd.warm_glow)
+	_add_night_lamp(Vector3(mid, 2.72, front - 1.55), Color("#e6eff8"), 0.95, 5.0)
 
 	# Glass Showcase Counter + Repair Bench PACKED with Used Second-Hand Phones & Laptops!
 	var cnt_x0 := x0 + 0.22
@@ -806,18 +804,13 @@ func _west_street_props() -> void:
 	# Keep south-curb streetlamps far from blocking the main facade sightlines
 	for lx: float in [-88.0, -49.5]:
 		var foot := Vector3(lx, 0.15, Layout.ROAD_SOUTH_EDGE + 0.24)
-		bar(foot, foot + Vector3(0, 4.85, 0), 0.082, paint.iron)
-		bar(foot + Vector3(0, 4.85, 0), foot + Vector3(0.0, 5.18, -1.12), 0.060, paint.iron)
-		block(foot + Vector3(0.0, 5.18, -1.16), Vector3(0.28, 0.09, 0.45), paint.bulb)
+		build_streetlight(foot, 4.90, 1.14, paint.iron, paint.bulb, 0.0)
 		solid(lx - 0.12, lx + 0.12, foot.z - 0.12, foot.z + 0.12)
 	finish_section()
 
 
 func _street_trash_bin(at: Vector3) -> void:
-	block(at + Vector3(-0.22, 0.42, 0), Vector3(0.36, 0.78, 0.34), wd.fit_blue)
-	block(at + Vector3(0.22, 0.42, 0), Vector3(0.36, 0.78, 0.34), wd.park_green)
-	block(at + Vector3(0, 0.88, 0), Vector3(0.86, 0.08, 0.40), paint.silver)
-	solid(at.x - 0.45, at.x + 0.45, at.z - 0.22, at.z + 0.22)
+	build_corner_trash_bin(at, 0.0, wd.fit_blue, wd.park_green, paint.dark, paint.silver)
 
 
 func _riverside_pocket_park() -> void:
@@ -826,19 +819,19 @@ func _riverside_pocket_park() -> void:
 	begin_section(self, "RiversidePocketPark")
 	var x0 := Layout.WEST_SCHOOL_LEFT # -89.20
 	var x1 := -40.50
-	var z0 := Layout.RIVER_SOUTH_EDGE # 21.35
-	var z1 := Layout.WENMING_ROAD_NORTH # 36.85
+	var z0 := Layout.RIVER_SOUTH_EDGE # 22.95
+	var z1 := Layout.WENMING_ROAD_NORTH # 41.05
 	var cx := -65.0
-	var cz := 29.1
+	var cz := (z0 + z1) * 0.5
 
 	span(x0, x1, -0.06, 0.15, z0, z1, wd.flagstone)
 
 	# Four lawn beds framing the cross-axis flagstone walks & central pavilion plaza
 	var lawns: Array[Rect2] = [
-		Rect2(x0 + 1.8, z0 + 2.4, 16.5, 4.8),  # NW lawn (chess tables & cobblestone path)
-		Rect2(x0 + 1.8, cz + 2.0, 16.5, 4.4),  # SW lawn (shaded chess table & benches)
-		Rect2(-57.8, z0 + 2.4, 15.2, 4.8),     # NE lawn (outdoor concrete ping-pong table!)
-		Rect2(-57.8, cz + 2.0, 15.2, 4.4),     # SE lawn (community fitness path!)
+		Rect2(x0 + 1.8, z0 + 2.4, 16.5, 5.4),  # NW lawn (chess tables & cobblestone path)
+		Rect2(x0 + 1.8, cz + 2.2, 16.5, 5.0),  # SW lawn (shaded chess table & benches)
+		Rect2(-57.8, z0 + 2.4, 15.2, 5.4),     # NE lawn (outdoor concrete ping-pong table!)
+		Rect2(-57.8, cz + 2.2, 15.2, 5.0),     # SE lawn (community fitness path!)
 	]
 	for lr: Rect2 in lawns:
 		span(lr.position.x, lr.end.x, 0.15, 0.195, lr.position.y, lr.end.y, wd.grass)
@@ -855,33 +848,37 @@ func _riverside_pocket_park() -> void:
 	plaza.radial_segments = 24
 	primitive(plaza, Vector3(cx, 0.165, cz), wd.park_stone)
 
-	# Low perimeter boxwood hedges + flowering shrub accents along Wenming Road south edge
+	# Low perimeter boxwood hedges softened with organic shrub crowns along Wenming Road south edge
 	for hx: Vector2 in [Vector2(-87.2, -73.0), Vector2(-60.5, -45.5)]:
 		var hmid := (hx.x + hx.y) * 0.5
 		var hw := hx.y - hx.x
 		span(hx.x, hx.y, 0.15, 0.30, z1 - 1.05, z1 - 0.45, wd.curb)
-		block(Vector3(hmid, 0.56, z1 - 0.75), Vector3(hw - 0.20, 0.58, 0.56), wd.hedge)
+		block(Vector3(hmid, 0.42, z1 - 0.75), Vector3(hw - 0.24, 0.26, 0.46), wd.hedge)
+		var count := maxi(4, int(hw / 0.85))
+		for hi in range(count):
+			var hpx := lerpf(hx.x + 0.45, hx.y - 0.45, float(hi) / float(maxi(1, count - 1)))
+			build_shrub_mound(Vector3(hpx, 0.42, z1 - 0.75), Vector3(1.15, 0.85, 0.88), wd.hedge, "", 3319 + hi * 17)
 		solid(hx.x, hx.y, z1 - 1.06, z1 - 0.44)
-	# Scattered flowering rose/forsythia clusters tucked along lawn corners
-	for fpos: Vector3 in [
-		Vector3(-72.2, 0.22, 24.4), Vector3(-57.2, 0.22, 24.4),
-		Vector3(-72.2, 0.22, 31.6), Vector3(-57.2, 0.22, 31.6),
-		Vector3(-86.5, 0.22, 28.1), Vector3(-43.2, 0.22, 27.6)
-	]:
-		block(fpos + Vector3(0, 0.22, 0), Vector3(0.95, 0.46, 0.85), wd.hedge)
-		for fi in range(6):
-			var off := Vector3(sin(float(fi) * 1.9) * 0.34, 0.46 + float(fi % 2) * 0.06, cos(float(fi) * 2.3) * 0.30)
-			block(fpos + off, Vector3(0.14, 0.12, 0.14), wd.flower_pink if fi % 2 == 0 else wd.flower_gold)
+	# Scattered organic flowering shrub clusters tucked along lawn corners
+	var shrub_spots := [
+		Vector3(-72.2, 0.19, z0 + 3.1), Vector3(-57.2, 0.19, z0 + 3.1),
+		Vector3(-72.2, 0.19, cz + 2.8), Vector3(-57.2, 0.19, cz + 2.8),
+		Vector3(-86.5, 0.19, cz - 1.0), Vector3(-43.2, 0.19, cz - 1.5)
+	]
+	for si in range(shrub_spots.size()):
+		var fpos: Vector3 = shrub_spots[si]
+		build_shrub_mound(fpos, Vector3(1.18, 1.05, 1.05), wd.hedge,
+			wd.flower_pink if si % 2 == 0 else wd.flower_gold, 3319 + si * 37)
 
 	_park_carved_boulder(Vector3(-73.8, 0.15, z0 + 1.55))
 	_park_bulletin_board(Vector3(-74.6, 0.15, z1 - 1.05))
 	_river_chief_sign(Vector3(-60.8, 0.15, z0 + 0.55))
 	_park_pavilion(Vector3(cx, 0.15, cz))
-	_cobblestone_massage_path(-86.0, -75.0, 24.7)
-	_concrete_ping_pong_table(Vector3(-50.2, 0.195, 26.2))
-	_park_fitness_zone(Vector3(-50.2, 0.195, 33.2))
-	_park_stone_table(Vector3(-79.8, 0.195, 26.8))
-	_park_stone_table(Vector3(-76.8, 0.195, 33.2))
+	_cobblestone_massage_path(-86.0, -75.0, z0 + 3.4)
+	_concrete_ping_pong_table(Vector3(-50.2, 0.195, z0 + 5.1))
+	_park_fitness_zone(Vector3(-50.2, 0.195, cz + 4.5))
+	_park_stone_table(Vector3(-79.8, 0.195, z0 + 5.7))
+	_park_stone_table(Vector3(-76.8, 0.195, cz + 4.5))
 
 	for b_spec in [
 		[Vector3(-82.5, 0.15, z0 + 1.25), 0.0],
@@ -894,7 +891,7 @@ func _riverside_pocket_park() -> void:
 		_park_bench(b_spec[0], float(b_spec[1]))
 	_street_trash_bin(Vector3(-67.2, 0.15, z0 + 1.15))
 	_street_trash_bin(Vector3(-58.8, 0.15, z1 - 1.25))
-	for lsign: Vector3 in [Vector3(-84.0, 0.195, 28.0), Vector3(-56.2, 0.195, 28.2)]:
+	for lsign: Vector3 in [Vector3(-84.0, 0.195, cz - 1.1), Vector3(-56.2, 0.195, cz - 0.9)]:
 		bar(lsign, lsign + Vector3(0, 0.42, 0), 0.018, wd.park_green)
 		block(lsign + Vector3(0, 0.44, 0), Vector3(0.42, 0.24, 0.03), wd.park_green, Basis(Vector3.RIGHT, -0.30))
 		text_front("爱护花草", lsign + Vector3(0, 0.45, 0.02), 0.075, Color("#eee8d6"))
@@ -911,19 +908,20 @@ func _riverside_pocket_park() -> void:
 		globe.radial_segments = 12
 		globe.rings = 6
 		primitive(globe, lp + Vector3(0, 3.48, 0), paint.bulb)
+		_add_night_lamp(lp + Vector3(0, 3.20, 0), Color("#ffc878"), 1.65, 9.2)
 		solid(lp.x - 0.10, lp.x + 0.10, lp.z - 0.10, lp.z + 0.10)
 
 	var leaves: Array[String] = []
 	for i in range(4):
-		leaves.append(ink("WdParkLeaf%d" % i, Color(["#4e5f45", "#5a6b4d", "#667456", "#465740"][i]), 12))
+		leaves.append(foliage_card_material("WdParkLeaf%d" % i, Color(["#4e5f45", "#5a6b4d", "#667456", "#465740"][i])))
 	var foliage: Dictionary = {}
 	for lf in leaves:
 		foliage[lf] = []
 	var tree_spots: Array[Vector2] = [
-		Vector2(-86.5, 25.8), Vector2(-82.5, 24.4), Vector2(-73.5, 25.6),
-		Vector2(-56.2, 24.4), Vector2(-43.6, 25.0), Vector2(-86.2, 33.4),
-		Vector2(-80.2, 33.8), Vector2(-71.8, 33.8), Vector2(-56.8, 33.8),
-		Vector2(-43.2, 33.2), Vector2(-43.2, 29.0),
+		Vector2(-86.5, z0 + 4.4), Vector2(-82.5, z0 + 3.0), Vector2(-73.5, z0 + 4.2),
+		Vector2(-56.2, z0 + 3.0), Vector2(-43.6, z0 + 3.6), Vector2(-86.2, z1 - 3.6),
+		Vector2(-80.2, z1 - 3.2), Vector2(-71.8, z1 - 3.2), Vector2(-56.8, z1 - 3.2),
+		Vector2(-43.2, z1 - 3.8), Vector2(-43.2, cz - 0.1),
 	]
 	for tp: Vector2 in tree_spots:
 		_park_tree(tp, leaves, foliage, random.randf_range(4.2, 5.4))
@@ -946,13 +944,10 @@ func _riverside_pocket_park() -> void:
 
 
 func _park_carved_boulder(at: Vector3) -> void:
-	span(at.x - 1.35, at.x + 1.35, at.y, at.y + 0.22, at.z - 0.65, at.z + 0.65, wd.park_stone)
-	block(at + Vector3(0.0, 0.82, 0.0), Vector3(2.15, 1.24, 0.78), wd.boulder, Basis(Vector3.UP, 0.08))
-	block(at + Vector3(-0.62, 0.68, 0.06), Vector3(1.10, 0.96, 0.84), wd.boulder, Basis(Vector3.BACK, 0.24))
-	block(at + Vector3(0.68, 0.62, -0.04), Vector3(1.02, 0.88, 0.80), wd.boulder, Basis(Vector3.BACK, -0.22))
-	block(at + Vector3(-0.12, 1.38, -0.02), Vector3(1.25, 0.42, 0.64), wd.boulder, Basis(Vector3.BACK, 0.12))
-	text_front("兴华河滨公园", at + Vector3(0.0, 0.88, 0.42), 0.28, Color("#9a2c24"), 0.08)
-	text_front("兴华河滨公园", at + Vector3(0.0, 0.88, -0.42), 0.28, Color("#9a2c24"), PI + 0.08)
+	span(at.x - 1.38, at.x + 1.38, at.y, at.y + 0.22, at.z - 0.68, at.z + 0.68, wd.park_stone)
+	primitive(MeshKit.sculpted_boulder_mesh(2.45, 1.56, 0.88), at + Vector3(0.0, 0.21, 0.0), wd.boulder)
+	text_front("兴华河滨公园", at + Vector3(0.0, 0.96, 0.44), 0.28, Color("#9a2c24"), 0.0)
+	text_front("兴华河滨公园", at + Vector3(0.0, 0.96, -0.44), 0.28, Color("#9a2c24"), PI)
 	solid(at.x - 1.35, at.x + 1.35, at.z - 0.65, at.z + 0.65)
 
 
@@ -1053,22 +1048,19 @@ func _park_pavilion(at: Vector3) -> void:
 	lant.height = 0.34
 	lant.radial_segments = 10
 	primitive(lant, Vector3(at.x, at.y + 2.66, at.z), wd.lantern)
-	for tier in range(5):
-		var s := 5.75 - float(tier) * 0.96
-		var ty := at.y + 3.30 + float(tier) * 0.28
-		block(Vector3(at.x, ty, at.z), Vector3(s, 0.24, s), wd.pavilion_tile)
+	_add_night_lamp(Vector3(at.x, at.y + 2.55, at.z), Color("#ffd082"), 1.45, 7.6)
+	primitive(MeshKit.pavilion_curved_roof_mesh(3.15, 1.56, 0.28), Vector3(at.x, at.y + 3.26, at.z), wd.pavilion_tile)
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:
-			var ridge_top := Vector3(at.x, at.y + 4.55, at.z)
-			var corner_tip := Vector3(at.x + sx * 3.05, at.y + 3.38, at.z + sz * 3.05)
-			bar(ridge_top, corner_tip, 0.07, wd.pavilion_tile)
-			bar(corner_tip, corner_tip + Vector3(sx * 0.24, 0.20, sz * 0.24), 0.06, wd.pavilion_wood)
+			var ridge_top := Vector3(at.x, at.y + 4.80, at.z)
+			var corner_tip := Vector3(at.x + sx * 3.12, at.y + 3.54, at.z + sz * 3.12)
+			bar(ridge_top, corner_tip, 0.065, wd.pavilion_wood)
 	var finial := CylinderMesh.new()
-	finial.top_radius = 0.04
-	finial.bottom_radius = 0.14
-	finial.height = 0.56
-	finial.radial_segments = 10
-	primitive(finial, Vector3(at.x, at.y + 4.84, at.z), wd.pavilion_wood)
+	finial.top_radius = 0.035
+	finial.bottom_radius = 0.13
+	finial.height = 0.52
+	finial.radial_segments = 12
+	primitive(finial, Vector3(at.x, at.y + 5.02, at.z), wd.pavilion_wood)
 
 
 func _park_fitness_zone(center: Vector3) -> void:
@@ -1154,56 +1146,12 @@ func _park_stone_table(at: Vector3) -> void:
 
 
 func _park_bench(at: Vector3, yaw: float) -> void:
-	var frame := Basis(Vector3.UP, yaw)
-	block(at + frame * Vector3(0, 0.44, 0), Vector3(1.68, 0.07, 0.44), paint.wood, frame)
-	block(at + frame * Vector3(0, 0.74, -0.19), Vector3(1.68, 0.36, 0.06), paint.wood, frame)
-	for sx: float in [-0.66, 0.66]:
-		block(at + frame * Vector3(sx, 0.22, 0), Vector3(0.08, 0.44, 0.42), paint.iron, frame)
-	solid(at.x - 0.88, at.x + 0.88, at.z - 0.30, at.z + 0.30)
+	build_slatted_bench(at, yaw, paint.wood, paint.iron)
 
 
 func _park_tree(at: Vector2, leaves: Array[String], foliage: Dictionary, height: float) -> void:
-	var trunk := CylinderMesh.new()
-	trunk.top_radius = 0.068
-	trunk.bottom_radius = 0.138
-	trunk.height = height * 0.72
-	trunk.radial_segments = 12
-	primitive(trunk, Vector3(at.x, 0.19 + trunk.height * 0.5, at.y), wd.trunk, Vector3(0, 0, 0.03))
-	for i in range(36):
-		var theta := random.randf_range(0.0, TAU)
-		var radius := random.randf_range(0.20, 1.15)
-		var top := Vector3(at.x + cos(theta) * radius, height + random.randf_range(-1.25, -0.10),
-			at.y + sin(theta) * radius)
-		if i < 6:
-			var low := Vector3(at.x, height * 0.58, at.y)
-			var mid := low.lerp(top, 0.62) + Vector3(0.05, -0.18, 0.06)
-			bar(low, mid, 0.060, wd.trunk)
-			bar(mid, top, 0.038, wd.trunk)
-		var sz := random.randf_range(0.80, 1.28)
-		var basis := Basis.from_euler(Vector3(theta, radius, theta * 0.35))
-		var dims := Vector3(sz, sz * random.randf_range(0.68, 1.05), sz * random.randf_range(0.76, 1.20))
-		foliage[leaves[i % leaves.size()]].append(Transform3D(basis.scaled_local(dims), top))
-	solid(at.x - 0.18, at.x + 0.18, at.y - 0.18, at.y + 0.18)
+	build_organic_tree(at, height, leaves, foliage, wd.trunk, random, 0.19)
 
 
 func _park_leaf_spray() -> ArrayMesh:
-	var spray := SurfaceTool.new()
-	spray.begin(Mesh.PRIMITIVE_TRIANGLES)
-	spray.set_smooth_group(-1)
-	var lr := RandomNumberGenerator.new()
-	lr.seed = 4192
-	for i in range(34):
-		var orientation := Basis.from_euler(Vector3(lr.randf_range(-1.2, 1.2),
-			lr.randf_range(0.0, TAU), lr.randf_range(-1.2, 1.2)))
-		var center := orientation * Vector3(lr.randf_range(0.04, 0.40), 0, 0)
-		var length := lr.randf_range(0.11, 0.21)
-		var root := center + orientation * Vector3(-length * 0.52, 0, 0)
-		var tip := center + orientation * Vector3(length * 0.55, length * 0.10, 0)
-		var fold := center + orientation * Vector3(0.005, length * 0.12, 0)
-		for side in [-1.0, 1.0]:
-			var edge := center + orientation * Vector3(-length * 0.12, 0, length * 0.32 * side)
-			for point in [root, edge, fold, fold, edge, tip, fold, edge, root, tip, edge, fold]:
-				spray.set_uv(Vector2(0.70 if point == edge else 0.24, 0))
-				spray.add_vertex(point)
-	spray.generate_normals()
-	return spray.commit()
+	return build_leaf_spray_mesh(4192)

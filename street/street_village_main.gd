@@ -5,10 +5,10 @@ const CARRIAGEWAY := Layout.VILLAGE_ROAD
 const MARKET_LANE := Layout.VILLAGE_MARKET_LANE
 const ROAD_Y := Layout.VILLAGE_ROAD_HEIGHT
 const SHOULDER_Y := Layout.VILLAGE_SHOULDER_HEIGHT
-const SHOULDER_LEFT := 85.88
-const SHOULDER_RIGHT := 93.32
+const SHOULDER_LEFT := 87.48
+const SHOULDER_RIGHT := 97.64
 const WALK_END := Layout.SIDEWALK_BACK_EDGE
-const SETBACKS := [Rect2(85.81, -11.21, 0.07, 5.90), Rect2(93.32, -29.33, 0.24, 6.46)]
+const SETBACKS := [Rect2(87.41, -12.80, 0.07, 5.85), Rect2(97.64, -32.83, 0.24, 6.46)]
 
 enum Front {
 	HOME, GROCERY, SNACK_SHOP, SALON, MASSAGE, INN, MINI_BOUTIQUE,
@@ -29,7 +29,7 @@ func _village_ground_height(at: Vector2) -> float:
 	for setback: Rect2 in SETBACKS:
 		if setback.has_point(at):
 			return SHOULDER_Y
-	if at.x >= 86.4 and at.x <= 116.5 and at.y >= 14.20 and at.y <= 15.65:
+	if at.x >= 90.8 and at.x <= 120.9 and at.y >= 15.80 and at.y <= 17.25:
 		return 0.15
 	return 0.0
 
@@ -43,23 +43,23 @@ func _village_main_street() -> void:
 	var east := -west
 	# Width measures the frontage along the street. Depth measures back from its door.
 	var addresses: Array[Array] = [
-		# West side (south to north): 小便利店 -> 洗头房(巷口朝南) -> 按摩店 -> 小旅馆 -> 小女装店 -> 粮油店 -> 民房楼梯 -> 民房
-		[Vector2(85.88, -8.28), Vector2(5.80, 3.40), west, Front.GROCERY, Roof.TILES, 1, 2],
-		[Layout.VILLAGE_SALON_FRONT, Vector2(3.80, 3.80), 0.0, Front.SALON, Roof.UPPER_ROOM, 3, 2],
-		[Vector2(86.05, -19.80), Vector2(4.20, 3.60), west, Front.MASSAGE, Roof.CONCRETE, 3, 2],
-		[Vector2(86.02, -24.20), Vector2(4.40, 3.60), west, Front.INN, Roof.CONCRETE, 0, 3],
-		[Vector2(86.08, -28.45), Vector2(3.90, 3.55), west, Front.MINI_BOUTIQUE, Roof.LEAN_TO, 2, 2],
-		[Vector2(86.00, -33.65), Vector2(6.20, 4.10), west, Front.GRAIN_OIL, Roof.TILES, 1, 2],
-		[Vector2(86.18, -39.65), Vector2(5.50, 4.00), west, Front.STAIR, Roof.LEAN_TO, 0, 2],
-		[Vector2(86.15, -45.50), Vector2(5.90, 4.80), west, Front.HOME, Roof.CONCRETE, 1, 3],
-		# East side (south to north): 小吃店 -> 蔬菜食品仓库 -> 出租屋楼梯 -> 卷闸门 -> 民房 -> 楼梯 -> 民房
-		[Vector2(93.24, -8.10), Vector2(5.80, 4.80), east, Front.SNACK_SHOP, Roof.CONCRETE, 3, 2],
-		[Vector2(93.18, -14.35), Vector2(6.40, 5.40), east, Front.VEG_WAREHOUSE, Roof.LEAN_TO, 2, 2],
-		[Vector2(93.10, -20.45), Vector2(5.50, 5.20), east, Front.STAIR, Roof.TILES, 1, 3],
-		[Vector2(93.28, -26.35), Vector2(6.00, 5.30), east, Front.SHUTTER, Roof.CONCRETE, 1, 3],
-		[Vector2(92.95, -32.65), Vector2(6.30, 5.30), east, Front.HOME, Roof.TILES, 0, 2],
-		[Vector2(93.05, -39.15), Vector2(6.40, 5.50), east, Front.STAIR, Roof.LEAN_TO, 3, 2],
-		[Vector2(92.90, -45.95), Vector2(6.90, 5.20), east, Front.HOME, Roof.CONCRETE, 2, 2],
+		# West side (south to north): staggered 1-4F heights & add-on shacks for authentic urban-village disorder
+		[Vector2(87.48, -9.88), Vector2(5.80, 3.40), west, Front.GROCERY, Roof.TILES, 1, 2],
+		[Layout.VILLAGE_SALON_FRONT, Vector2(3.80, 3.80), 0.0, Front.SALON, Roof.UPPER_ROOM, 3, 1],
+		[Vector2(87.65, -23.30), Vector2(4.20, 3.60), west, Front.MASSAGE, Roof.CONCRETE, 4, 1],
+		[Vector2(87.62, -27.70), Vector2(4.40, 3.60), west, Front.INN, Roof.CONCRETE, 5, 4],
+		[Vector2(87.68, -31.95), Vector2(3.90, 3.55), west, Front.MINI_BOUTIQUE, Roof.LEAN_TO, 2, 1],
+		[Vector2(87.60, -37.15), Vector2(6.20, 4.10), west, Front.GRAIN_OIL, Roof.TILES, 4, 3],
+		[Vector2(87.78, -43.15), Vector2(5.50, 4.00), west, Front.STAIR, Roof.UPPER_ROOM, 0, 2],
+		[Vector2(87.75, -49.00), Vector2(5.90, 4.80), west, Front.HOME, Roof.CONCRETE, 1, 4],
+		# East side (south to north): staggered 1-4F heights
+		[Vector2(97.64, -9.85), Vector2(5.80, 4.80), east, Front.SNACK_SHOP, Roof.CONCRETE, 3, 2],
+		[Vector2(97.58, -16.80), Vector2(7.60, 5.40), east, Front.VEG_WAREHOUSE, Roof.UPPER_ROOM, 4, 2],
+		[Vector2(97.50, -23.95), Vector2(5.50, 5.20), east, Front.STAIR, Roof.TILES, 1, 4],
+		[Vector2(97.68, -29.85), Vector2(6.00, 5.30), east, Front.SHUTTER, Roof.CONCRETE, 5, 3],
+		[Vector2(97.35, -36.15), Vector2(6.30, 5.30), east, Front.HOME, Roof.TILES, 0, 2],
+		[Vector2(97.45, -42.65), Vector2(6.40, 5.50), east, Front.STAIR, Roof.UPPER_ROOM, 4, 3],
+		[Vector2(97.30, -49.45), Vector2(6.90, 5.20), east, Front.HOME, Roof.LEAN_TO, 2, 1],
 	]
 	for i in range(addresses.size()):
 		var address: Array = addresses[i]
@@ -80,6 +80,8 @@ func _street_materials() -> void:
 		materials[road].set_shader_parameter("patina_strength", 0.30)
 	palette["margin"] = ink("OldUnevenConcreteShoulder", Color("#a39a8b"), 5, 0.27)
 	palette["cream_tiles"] = ink("VillageCeramicFacing", Color("#b4a394"), 1, 0.24)
+	palette["cinderblock"] = ink("VillageCinderBlock2F", Color("#989b96"), 15, 0.30)
+	palette["sky_plaster"] = ink("VillageSkyBluePlaster", Color("#7293b3"), 0, 0.28)
 	palette["sign"] = ink("VillageFadedShopSign", Color("#855d51"), 11, 0.29)
 	palette["sign_red"] = ink("VillageSignRed", Color("#98453d"), 11, 0.26)
 	palette["sign_green"] = ink("VillageSignGreen", Color("#476956"), 11, 0.26)
@@ -89,16 +91,25 @@ func _street_materials() -> void:
 	palette["purple_glow"] = ink("RoomPurpleNeonTube", Color("#be68f2"), 5, 0.12)
 	palette["massage_glow"] = ink("MassageWarmRoseGlow", Color("#d08b6f"), 5, 0.14)
 	palette["inn_glow"] = ink("InnSignRedGlow", Color("#c95a4b"), 5, 0.14)
-	palette["warm_lamp"] = ink("GrillWarmLamp", Color("#e2ba7c"), 5, 0.11)
-	palette["sodium_lamp"] = ink("OldSodiumStreetBulb", Color("#ecc57a"), 5, 0.08)
-	materials[palette.pink].set_shader_parameter("glow", 0.96)
-	materials[palette.purple_glow].set_shader_parameter("glow", 0.95)
-	materials[palette.massage_glow].set_shader_parameter("glow", 0.78)
-	materials[palette.inn_glow].set_shader_parameter("glow", 0.80)
-	materials[palette.warm_lamp].set_shader_parameter("glow", 0.82)
-	materials[palette.sodium_lamp].set_shader_parameter("glow", 0.92)
+	palette["warm_lamp"] = ink("GrillWarmLamp", Color("#ffcf62"), 5, 0.11)
+	palette["sodium_lamp"] = ink("OldSodiumStreetBulb", Color("#ffc84a"), 5, 0.08)
+	register_night_glow(palette.pink, 0.12, 0.72)
+	register_night_glow(palette.purple_glow, 0.12, 0.72)
+	register_night_glow(palette.massage_glow, 0.04, 0.52)
+	register_night_glow(palette.inn_glow, 0.0, 0.52)
+	register_night_glow(palette.warm_lamp, 0.0, 1.05)
+	register_night_glow(palette.sodium_lamp, 0.0, 1.35)
 	palette["enamel_green"] = ink("OldLampEnamelGreen", Color("#445d4a"), 9, 0.26)
 	materials[palette.enamel_green].set_shader_parameter("rust", 0.32)
+	palette["wheelie_green"] = ink("VillageWheelieGreen", Color("#2a7e49"), 5, 0.15)
+	palette["wheelie_black"] = ink("VillageWheelieBlack", Color("#2a2d2f"), 5, 0.18)
+	palette["cardboard_sheet"] = ink("FlattenedCardboard", Color("#ad875b"), 11, 0.26)
+	palette["newsprint_sheet"] = ink("DiscardedNewsprint", Color("#cfc8b6"), 6, 0.24)
+	palette["sunroom_frame"] = ink("SunroomSilverFrame", Color("#b4bdc5"), 9, 0.12)
+	palette["sunroom_warm"] = ink("SunroomWarmGlow", Color("#d7b173"), 8, 0.12)
+	register_night_glow(palette.sunroom_warm, 0.0, 0.42)
+	palette["sign_ink_lit"] = ink("VillageSignLitInk", Color("#f2e6ce"), 8, 0.08)
+	register_night_glow(palette.sign_ink_lit, 0.0, 0.58)
 	palette["snack_gold"] = ink("FriedSnackGold", Color("#9b7045"), 5, 0.24)
 	palette["oil_amber"] = ink("CookingOilAmber", Color("#ba8c3a"), 8, 0.16)
 	palette["sack_cream"] = ink("WovenRiceSack", Color("#cabda3"), 6, 0.28)
@@ -123,20 +134,28 @@ func _street_materials() -> void:
 
 
 func _village_roadbed(parent: Node3D) -> void:
-	begin_section(parent, "ContinuousRoadbed")
 	var left := CARRIAGEWAY.position.x
 	var right := CARRIAGEWAY.end.x
 	var north := CARRIAGEWAY.position.y
-	span(left, right, 0.009, ROAD_Y, north, 0.0, palette.village_asphalt)
+	var west_runs: Array[Vector2] = [Vector2(north, MARKET_LANE.position.y), Vector2(MARKET_LANE.end.y, WALK_END)]
+	# Split long Dongxiang carriageway and shoulders into 3 Z-chunks so GLES3 renders every village streetlamp cleanly at night
+	var z_bands: Array[Vector2] = [Vector2(north, -38.0), Vector2(-38.0, -19.0), Vector2(-19.0, 0.0)]
+	for bi in range(z_bands.size()):
+		begin_section(parent, "DongxiangRoadChunk_%d" % bi)
+		var zb := z_bands[bi]
+		span(left, right, 0.009, ROAD_Y, zb.x, zb.y, palette.village_asphalt)
+		var band_end := zb.y if bi < z_bands.size() - 1 else WALK_END
+		for run: Vector2 in west_runs:
+			var r0 := maxf(run.x, zb.x)
+			var r1 := minf(run.y, band_end)
+			if r1 - r0 > 0.02:
+				_village_shoulder(SHOULDER_LEFT, left, left, Vector2(r0, r1), -1.0)
+		if band_end - zb.x > 0.02:
+			_village_shoulder(right, SHOULDER_RIGHT, right, Vector2(zb.x, band_end), 1.0)
+		finish_section()
+	begin_section(parent, "ContinuousRoadbed")
 	span(MARKET_LANE.position.x, left, 0.062, ROAD_Y, MARKET_LANE.position.y,
 		MARKET_LANE.end.y, palette.margin)
-	var west_runs: Array[Vector2] = [
-		Vector2(north, MARKET_LANE.position.y),
-		Vector2(MARKET_LANE.end.y, WALK_END)
-	]
-	for run: Vector2 in west_runs:
-		_village_shoulder(SHOULDER_LEFT, left, left, run, -1.0)
-	_village_shoulder(right, SHOULDER_RIGHT, right, Vector2(north, WALK_END), 1.0)
 	for setback: Rect2 in SETBACKS:
 		span(setback.position.x, setback.end.x, 0.062, SHOULDER_Y, setback.position.y, setback.end.y, palette.margin)
 	var rng := RandomNumberGenerator.new()
@@ -148,23 +167,27 @@ func _village_roadbed(parent: Node3D) -> void:
 			rng.randf_range(north + 1.3, -0.6 - length * 0.5))
 		_road_patch(center, Vector2(width, length), rng)
 	for z: float in [-5.21, -18.11, -31.27, -40.85]:
-		_manhole(Vector3(89.12 + sin(z) * 0.87, ROAD_Y + 0.004, z))
+		_manhole(Vector3(92.12 + sin(z) * 0.87, ROAD_Y + 0.004, z))
 	finish_section()
 
 
 func _village_shoulder(left: float, right: float, kerb: float, run: Vector2, side: float) -> void:
 	span(left, right, 0.062, SHOULDER_Y, run.x, run.y, palette.margin)
+	# Segmented beveled village granite curbstones + weathered mortar & concrete gutter
+	var k_min := minf(kerb, kerb + side * 0.21)
+	var k_max := maxf(kerb, kerb + side * 0.21)
+	emit_curb_run(run.x, run.y, k_min, k_max, ROAD_Y - 0.02, SHOULDER_Y + 0.028,
+		-side, false, palette.curb, false, true, run.x, run.y,
+		palette.yellow if run.y > -2.0 else "", palette.black)
 	var cursor := run.y
 	var i := 0
 	while cursor > run.x + 0.014:
-		var next := maxf(run.x, cursor - 0.51 - sin(i * 2.34) * 0.10)
+		var next := maxf(run.x, cursor - 0.54 - sin(i * 2.34) * 0.10)
 		var center := (cursor + next) * 0.5
-		block(Vector3(kerb + side * 0.105, SHOULDER_Y - 0.015, center),
-			Vector3(0.19, 0.049, cursor - next - 0.012), palette.curb if i % 6 != 1 else palette.patched)
 		if i % 5 == 3:
 			block(Vector3((left + right) * 0.5, SHOULDER_Y + 0.001, center + 0.11),
 				Vector3(right - left - 0.22, 0.004, 0.013), palette.patched)
-		if i % 12 == 6:
+		if i % 11 == 5:
 			_gutter_grate(Vector3(kerb - side * 0.113, ROAD_Y + 0.008, center))
 		i += 1
 		cursor = next
@@ -200,10 +223,17 @@ func _manhole(at: Vector3) -> void:
 
 func _row_building(size: Vector2, use: Front, roof: Roof, wall_style: int, floors: int, index: int,
 		custom_title: String = "", add_side_box: bool = false, is_dongxiang: bool = true) -> void:
-	var wall: String = [palette.plaster, palette.old_red, palette.mortar, palette.cream_tiles][wall_style]
+	var walls: Array[String] = [
+		palette.plaster, palette.old_red, palette.mortar, palette.cream_tiles,
+		palette.cinderblock, palette.sky_plaster
+	]
+	var wall: String = walls[clampi(wall_style, 0, walls.size() - 1)]
 	var half_width := size.x * 0.5
 	var depth := size.y
-	var upper_y := 2.68 + 0.09 * (index % 3)
+	# Keep single-story eaves tall enough (>= 2.94m) so pitched tile/tin overhangs never clip shop signs.
+	var upper_y := (2.94 + 0.08 * ((index * 3 + int(use)) % 3)) if floors == 1 else (
+		2.48 + 0.14 * ((index * 3 + int(use)) % 4) + (0.16 if use == Front.VEG_WAREHOUSE else 0.0))
+	var sign_eave := 2.56 if floors == 1 else upper_y
 	var base := Rect2(-half_width, -depth, size.x, depth)
 	var roof_rect := base
 	var roof_y := upper_y
@@ -214,7 +244,7 @@ func _row_building(size: Vector2, use: Front, roof: Roof, wall_style: int, floor
 	]
 	if open:
 		var opening_width := _opening_width(use, size.x)
-		var opening_x := -0.34 if use == Front.STAIR else (-0.42 if use == Front.INN else 0.0)
+		var opening_x := (-0.28 if index % 2 == 0 else 0.24) if use == Front.STAIR else (-0.42 if use == Front.INN else 0.0)
 		var left := opening_x - opening_width * 0.5
 		var right := opening_x + opening_width * 0.5
 		var recess := minf(depth - 0.55, 2.75 if use == Front.VEG_WAREHOUSE else 2.40)
@@ -222,22 +252,32 @@ func _row_building(size: Vector2, use: Front, roof: Roof, wall_style: int, floor
 		span(-half_width, left, ROAD_Y, upper_y, -recess, 0.0, wall)
 		span(right, half_width, ROAD_Y, upper_y, -recess, 0.0, wall)
 		span(left, right, 2.24, upper_y, -recess, 0.0, wall)
-		span(left, right, ROAD_Y, 0.157, -recess, 0.23, palette.curb)
-		span(left + 0.035, right - 0.035, 0.157, 0.169, -recess, -0.039, palette.paving)
-		shop_floors.append(_world_rect(Rect2(left, -recess, opening_width, recess + 0.23)))
+		span(left, right, ROAD_Y, 0.157, -recess, 0.25, palette.curb)
+		if use != Front.STAIR:
+			_shopfront_threshold(left, right, index + int(use))
+		span(left + 0.035, right - 0.035, 0.157, 0.171, -recess, -0.02, palette.paving)
+		# Interior ceramic wall wainscoting & galvanized coiled-shutter hood above doorway
+		var interior_dado := ink("VillageShopDado", Color("#b8b3a6"), 1, 0.18)
+		span(left + 0.02, right - 0.02, 0.17, 1.18, -recess, -recess + 0.045, interior_dado)
+		if use != Front.STAIR:
+			block(Vector3(opening_x, 2.24, 0.055), Vector3(opening_width + 0.14, 0.17, 0.14), palette.steel)
+		for jamb_x: float in [left, right]:
+			span(jamb_x - 0.06, jamb_x + 0.06, 0.16, 2.26, -0.03, 0.045, palette.patched)
+		shop_floors.append(_world_rect(Rect2(left, -recess, opening_width, recess + 0.25)))
 		_world_footprint(Rect2(-half_width, -depth, size.x, depth - recess))
 		_world_footprint(Rect2(-half_width, -recess, left + half_width, recess))
 		_world_footprint(Rect2(right, -recess, half_width - right, recess))
-		_open_front(use, opening_x, opening_width, upper_y, half_width, custom_title, add_side_box, is_dongxiang)
+		_open_front(use, opening_x, opening_width, sign_eave, half_width, custom_title, add_side_box, is_dongxiang, index)
 	else:
 		span(-half_width, half_width, ROAD_Y, upper_y, -depth, 0.0, wall)
 		_world_footprint(base)
 		if use == Front.HOME:
 			_home_door(Vector3(-half_width + 0.94, 1.19, 0.046), 1.0, index)
-			var window := Vector3(half_width - 1.21, 1.56, 0.065)
-			_window(window, Vector2(1.48, 1.00), 1.0, false)
-			_burglar_bars(window + Vector3.BACK * 0.104, 1.54, 1.08)
-			span(-half_width, half_width, 0.082, 0.30, -0.025, 0.022, palette.patched)
+			var window := Vector3(half_width - 1.21, 1.56, 0.065) if index != 7 and index != 44 else Vector3(-half_width + 2.30, 1.62, 0.065)
+			var win_w := 1.48 if index != 7 and index != 44 else 1.05
+			_window(window, Vector2(win_w, 1.00), 1.0, false)
+			_burglar_bars(window + Vector3.BACK * 0.104, win_w + 0.06, 1.08)
+			span(-half_width, half_width, 0.082, 0.24 + 0.05 * (index % 3), -0.025, 0.022, palette.patched)
 		elif use == Front.CLOSED_SHUTTER:
 			var shutter_w := minf(3.05, size.x - 0.80)
 			_roller_door(Vector3(0.0, 1.15, 0.049), shutter_w, 2.08)
@@ -248,42 +288,140 @@ func _row_building(size: Vector2, use: Front, roof: Roof, wall_style: int, floor
 			span(-half_width, half_width, 0.082, 0.24, -0.025, 0.022, palette.patched)
 		else:
 			_roller_door(Vector3(-0.22, 1.16, 0.049), minf(3.2, size.x - 0.78), 2.04)
-			_front_sign(["永兴修车", "双喜水电", "顺达五金"][index % 3], Vector3(-0.22, 2.414, 0.092), 2.62, palette.blue)
+			_front_sign(["永兴修车", "双喜水电", "顺达五金"][index % 3], Vector3(-0.22, upper_y - 0.20, 0.092), 2.62, palette.blue, index % 3)
+	var max_front_overhang := 0.0
 	for level in range(1, floors):
-		var tier := Rect2(-half_width + 0.10 + 0.09 * (index % 3), -depth + 0.15,
-			size.x - 0.26 - 0.09 * (index % 3), depth - 0.27 - level * 0.07)
+		var floor_h := 2.26 + 0.14 * ((index + level * 2) % 4)
+		var has_sunroom := level == 1 and (index in [3, 11, 23] or use == Front.SNACK_SHOP or use == Front.VEG_WAREHOUSE)
+		var front_delta := 0.0
+		if not (index in [7, 12, 44]):
+			front_delta = ([0.06, -0.18, 0.04] if has_sunroom else [0.24, -0.18, 0.06])[(index + level) % 3]
+		max_front_overhang = maxf(max_front_overhang, front_delta)
+		var tier_left := -half_width + 0.06 + 0.08 * (index % 3)
+		var tier_right := half_width - 0.12 - (0.08 * ((index + 1) % 3) if index != 8 else 0.0)
+		var tier_back := -depth + 0.14
+		var tier_front := front_delta
+		var tier := Rect2(tier_left, tier_back, tier_right - tier_left, tier_front - tier_back)
 		roof_rect = tier
-		var tier_wall: String = palette.old_red if wall_style == 3 or level == 2 else wall
-		span(tier.position.x, tier.end.x, roof_y, roof_y + 2.48, tier.position.y, tier.end.y, tier_wall)
-		span(-half_width - 0.05, half_width + 0.045, roof_y - 0.06, roof_y + 0.10, -depth - 0.06, 0.19, palette.patched)
-		for sign_x: float in [-1.0, 1.0]:
-			var window := Vector3(sign_x * size.x * 0.249, roof_y + 1.34, tier.end.y + 0.046)
-			var width := minf(size.x * 0.34, 1.36 + (index % 3) * 0.12)
-			_window(window, Vector2(width, 1.04 + 0.11 * (index % 2)), 1.0, false)
-			_burglar_bars(window + Vector3.BACK * 0.105, width, 1.15)
+		var tier_wall := wall
+		if wall_style == 3:
+			tier_wall = palette.cinderblock if level == 1 else palette.old_red
+		elif wall_style == 4 and level >= 2:
+			tier_wall = palette.plaster if level == 2 else palette.old_red
+		elif level >= 2 and wall_style != 5:
+			tier_wall = palette.old_red if (index + level) % 2 == 0 else palette.plaster
+		span(tier.position.x, tier.end.x, roof_y, roof_y + floor_h, tier.position.y, tier.end.y, tier_wall)
+		span(-half_width - 0.05, half_width + 0.045, roof_y - 0.06, roof_y + 0.10, -depth - 0.06, maxf(0.19, tier_front + 0.04), palette.patched)
+		if front_delta > 0.16:
+			# Underside steel I-beam brackets supporting projecting cantilever upper floor ("挑楼").
+			for bx: float in [tier_left + 0.45, tier_right - 0.45]:
+				bar(Vector3(bx, roof_y - 0.36, 0.0), Vector3(bx, roof_y - 0.04, tier_front - 0.04), 0.055, palette.rust)
+		var win_layout := (index + level) % 3
+		if win_layout == 0:
+			var main_win := Vector3(-size.x * 0.17, roof_y + floor_h * 0.53, tier.end.y + 0.046)
+			var main_w := minf(size.x * 0.36, 1.48)
+			_window(main_win, Vector2(main_w, 1.10), 1.0, false)
+			_burglar_bars(main_win + Vector3.BACK * 0.105, main_w, 1.18)
+			var small_win := Vector3(size.x * 0.27, roof_y + floor_h * 0.60, tier.end.y + 0.046)
+			_window(small_win, Vector2(0.76, 0.72), 1.0, false)
+		elif win_layout == 1:
+			var left_w := minf(size.x * 0.30, 1.24)
+			var right_w := minf(size.x * 0.24, 0.96)
+			var lw := Vector3(-size.x * 0.23, roof_y + floor_h * 0.55, tier.end.y + 0.046)
+			var rw := Vector3(size.x * 0.24, roof_y + floor_h * 0.51, tier.end.y + 0.046)
+			_window(lw, Vector2(left_w, 1.02), 1.0, false)
+			_burglar_bars(lw + Vector3.BACK * 0.105, left_w, 1.12)
+			_window(rw, Vector2(right_w, 0.92), 1.0, index % 4 == 2)
+		else:
+			var bays := 3 if size.x >= 5.2 else 2
+			var win_w := minf(1.12, (size.x - 0.85) / float(bays))
+			for wi in range(bays):
+				var wx := lerpf(-size.x * 0.30, size.x * 0.30, float(wi) / float(maxi(1, bays - 1)))
+				var wpos := Vector3(wx, roof_y + floor_h * 0.55, tier.end.y + 0.046)
+				_window(wpos, Vector2(win_w, 1.06), 1.0, false)
+				if wi % 2 == 0:
+					_burglar_bars(wpos + Vector3.BACK * 0.105, win_w, 1.14)
+		var sun_z1 := tier.end.y + 0.26
+		if has_sunroom:
+			# Enclosed 2F aluminum-framed glass balcony corridor projecting over street shops (Field Photo 5)
+			var sun_z0 := tier.end.y - 0.02
+			span(-half_width + 0.14, half_width - 0.14, roof_y, roof_y + 0.92, sun_z0, sun_z1, tier_wall)
+			span(-half_width + 0.12, half_width - 0.12, roof_y + floor_h - 0.20, roof_y + floor_h, sun_z0 - 0.04, sun_z1 + 0.08, palette.steel)
+			var bay_bars := maxi(4, int((size.x - 0.4) / 0.85))
+			for bi in range(bay_bars):
+				var bx0 := lerpf(-half_width + 0.16, half_width - 0.16, float(bi) / float(bay_bars))
+				var bx1 := lerpf(-half_width + 0.16, half_width - 0.16, float(bi + 1) / float(bay_bars))
+				var bay_mat: String = palette.sunroom_warm if ((index + bi) % 3 == 0) else palette.glass
+				span(bx0 + 0.024, bx1 - 0.024, roof_y + 0.92, roof_y + floor_h - 0.20, sun_z0 + 0.14, sun_z1 - 0.015, bay_mat)
+			for bi in range(bay_bars + 1):
+				var bx := lerpf(-half_width + 0.16, half_width - 0.16, float(bi) / float(bay_bars))
+				block(Vector3(bx, roof_y + 1.56, sun_z1 - 0.005), Vector3(0.056, floor_h - 1.10, 0.068), palette.sunroom_frame)
+			block(Vector3(0.0, roof_y + 1.62, sun_z1 - 0.005), Vector3(size.x - 0.30, 0.048, 0.064), palette.sunroom_frame)
 		if level == 1 or use == Front.INN:
-			_air_conditioner(Vector3(0.55 + sin(index + level) * 0.28, roof_y + 0.76, tier.end.y + 0.23))
-		roof_y += 2.48
+			var ac_z := (sun_z1 + 0.15) if has_sunroom else (tier.end.y + 0.23)
+			var ac_x := (0.55 if index % 2 == 0 else -0.62) + sin(index + level) * 0.25
+			_air_conditioner(Vector3(ac_x, roof_y + 0.56 + 0.22 * (index % 2), ac_z))
+			if index % 3 == 0 and size.x > 4.8:
+				_air_conditioner(Vector3(-ac_x * 0.95, roof_y + 0.84, ac_z))
+		roof_y += floor_h
+	var wall_top := roof_y
 	match roof:
 		Roof.TILES:
-			_roof(roof_rect, roof_y, 0.27, palette.old_tile if index % 2 == 0 else palette.tile, wall, true)
-			roof_y += roof_rect.size.y * 0.135 + 0.18
-		Roof.LEAN_TO, Roof.UPPER_ROOM:
+			_roof(roof_rect, roof_y, 0.24 + 0.05 * (index % 3), palette.old_tile if index % 2 == 0 else palette.tile, wall, true)
+			wall_top = roof_y - 0.06
+			roof_y += roof_rect.size.y * 0.15 + 0.18
+		Roof.LEAN_TO:
 			roof_y = _lean_to(roof_rect, roof_y, palette.yard_blue if index % 2 == 1 else palette.sheet, wall)
+			wall_top = roof_y - 0.14
+		Roof.UPPER_ROOM:
+			# Offset self-built rooftop corrugated add-on shack leaving a cramped terrace beside it.
+			_flat_roof(roof_rect, roof_y)
+			var shack_w := clampf(roof_rect.size.x * 0.64, 2.20, 4.40)
+			var shack_d := clampf(roof_rect.size.y * 0.72, 2.20, 3.80)
+			var align_left := index % 2 == 0
+			var sx0 := roof_rect.position.x + 0.22 if align_left else roof_rect.end.x - shack_w - 0.22
+			var sz0 := roof_rect.position.y + 0.22
+			var shack := Rect2(sx0, sz0, shack_w, shack_d)
+			var shack_h := 1.95 + 0.18 * (index % 3)
+			var shack_mat: String = palette.cinderblock if index % 3 != 1 else palette.yard_blue
+			span(shack.position.x, shack.end.x, roof_y + 0.08, roof_y + shack_h, shack.position.y, shack.end.y, shack_mat)
+			_window(Vector3(shack.get_center().x, roof_y + shack_h * 0.55, shack.end.y + 0.046), Vector2(0.92, 0.72), 1.0, index % 4 == 1)
+			var terrace_x := roof_rect.end.x - 0.75 if align_left else roof_rect.position.x + 0.75
+			_solar_water_heater(Vector3(terrace_x, roof_y + 0.084, roof_rect.get_center().y), -0.15 if align_left else 0.18)
+			wall_top = roof_y + 0.36
+			roof_y = _lean_to(shack, roof_y + shack_h, palette.sheet if index % 2 == 0 else palette.yard_blue, shack_mat)
 		_:
 			_flat_roof(roof_rect, roof_y)
 			if index % 2 == 1:
-				_rooftop_tank(Vector3(half_width - 0.82, roof_y + 0.54, -depth + 0.92), 0.73)
+				_rooftop_tank(Vector3(half_width - 0.82, roof_y + 0.45, -depth + 0.92), 0.73)
+			if index % 3 == 0:
+				_solar_water_heater(Vector3(-half_width * 0.35, roof_y + 0.084, -depth * 0.48), 0.12 * (index % 3 - 1))
+			wall_top = roof_y + 0.34
 			roof_y += 0.97
-	_street_electrical(half_width - 0.22, upper_y, roof_y, index)
-	_wall_tangled_wires(half_width, upper_y, roof_y, index)
+	_street_electrical(half_width - 0.22, upper_y, wall_top, index)
+	_wall_tangled_wires(half_width, upper_y, wall_top, index)
+	_irregular_wall_wires(-half_width, half_width, 0.0, 1.0, upper_y, wall_top, index, max_front_overhang)
+	_irregular_building_pipes(-half_width, half_width, 0.0, 1.0, upper_y, wall_top, index, floors >= 2, max_front_overhang)
+	if index in [0, 8, 20, 24, 33, 40]:
+		# Exposed side gable exterior drainage pipes + climbing wall wires flush against concrete/brick gable.
+		var side_sign := -1.0 if (index == 0 or index == 20 or index == 40) else 1.0
+		var gx := side_sign * (half_width + 0.05)
+		_crooked_pipe_run([
+			Vector3(gx, 0.30, -depth * 0.78),
+			Vector3(gx, upper_y * 0.82, -depth * 0.74),
+			Vector3(gx, wall_top - 0.22, -depth * 0.56),
+		], 0.078, palette.washer if index % 2 == 0 else palette.patched, palette.steel)
+		tube(Vector3(gx, 1.25, -depth * 0.88), Vector3(gx + side_sign * 0.02, wall_top - 0.18, -0.35), 0.015, palette.wire_black)
 	if index % 2 == 0:
 		_wall_small_ads(Vector3(-half_width + 0.34, 1.36, 0.028), index)
+	if index in [7, 8, 12, 44]:
+		_external_side_stair(half_width, depth, upper_y, index)
 	if is_dongxiang and index == 0:
 		var side_sign := Vector3(-half_width - 0.071, 2.37, -0.80)
 		beveled_panel(side_sign, Vector3(1.52, 0.36, 0.075), 0.015, palette.sign_green, Vector3(0, -PI * 0.5, 0))
 		text_front("便民小便利店", side_sign - Vector3.RIGHT * 0.047, 0.165, Color("#efe5cf"), -PI * 0.5)
-	var volume := AABB(Vector3(-half_width - 0.25, ROAD_Y, -depth - 0.25), Vector3(size.x + 0.50, roof_y, depth + 0.49))
+	var pad_ext := 0.85 if index in [7, 8, 12, 44] else 0.25
+	var volume := AABB(Vector3(-half_width - pad_ext, ROAD_Y, -depth - 0.25), Vector3(size.x + pad_ext * 2.0, roof_y, depth + 1.05))
 	camera_covers[section] = section.transform * volume
 
 
@@ -316,7 +454,7 @@ func _world_rect(rect: Rect2) -> Rect2:
 
 
 func _open_front(use: Front, center: float, width: float, eave: float, half_wall: float,
-		custom_title: String = "", add_side_box: bool = false, is_dongxiang: bool = true) -> void:
+		custom_title: String = "", add_side_box: bool = false, is_dongxiang: bool = true, index: int = 0) -> void:
 	var opening := Vector3(center, 1.20, 0.0)
 	var half := width * 0.5
 	for side: float in [-1.0, 1.0]:
@@ -327,93 +465,308 @@ func _open_front(use: Front, center: float, width: float, eave: float, half_wall
 	match use:
 		Front.GROCERY:
 			var label := custom_title if custom_title != "" else "便民小便利店"
-			_front_sign(label, Vector3(center, eave - 0.22, 0.13), width + 0.30, palette.sign_green)
+			_front_sign(label, Vector3(center, eave - 0.12, 0.16), width + 0.30, palette.sign_green, 1)
 			if add_side_box:
-				_vertical_lightbox("便\n利\n店", Vector3(half_wall - 0.22, 3.05, 0.34), palette.sign_green, Color("#f2ead6"))
-			_corrugated_awning(Vector3(center, 2.27, 0.12), width + 0.35, 0.56, 1.0, false)
+				_vertical_lightbox("便\n利\n店", Vector3(half_wall - 0.22, 3.05, 0.42), palette.sign_green, Color("#f2ead6"))
 			_roller_door(Vector3(center, 1.98, -0.043), width - 0.052, 0.40)
 			_corner_grocery(center)
+			# Forecourt ice-cream chest freezer tucked flush against masonry pier & worn red welcome mat
+			var freezer := Vector3(center - half + 0.38, 0.51, 0.22)
+			beveled_panel(freezer, Vector3(0.70, 0.68, 0.42), 0.024, palette.washer)
+			block(freezer + Vector3(0, 0.345, 0.0), Vector3(0.62, 0.022, 0.34), palette.glass)
+			block(freezer + Vector3(0, 0.05, 0.215), Vector3(0.64, 0.22, 0.012), palette.ad_yellow)
+			text_front("雪糕冷饮", freezer + Vector3(0, 0.05, 0.226), 0.068, Color("#98332c"))
+			_world_footprint(Rect2(freezer.x - 0.36, freezer.z - 0.22, 0.72, 0.44))
+			block(Vector3(center + 0.28, 0.172, 0.08), Vector3(0.92, 0.014, 0.42), palette.door_red)
 		Front.SNACK_SHOP:
 			var label := custom_title if custom_title != "" else "老街小吃店"
-			_front_sign(label, Vector3(center, eave - 0.22, 0.13), width + 0.30, palette.sign_red)
+			_front_sign(label, Vector3(center, eave - 0.10, 0.18), width + 0.30, palette.sign_red, 0)
 			if add_side_box:
-				_vertical_lightbox("小\n吃\n烧\n烤", Vector3(half_wall - 0.22, 3.10, 0.34), palette.sign_red, Color("#fff0d4"))
-			_corrugated_awning(Vector3(center, 2.27, 0.12), width + 0.35, 0.50, 1.0, false)
+				_vertical_lightbox("小\n吃\n烧\n烤", Vector3(half_wall - 0.22, 3.05, 0.46), palette.sign_red, Color("#fff0d4"))
+			_corrugated_awning(Vector3(center, 2.16, 0.12), width + 0.35, 0.52, 1.0, false, palette.warm_lamp)
 			_roller_door(Vector3(center, 2.08, -0.043), width - 0.052, 0.20)
 			_snack_shop_interior(center, is_dongxiang)
+			# Exterior galvanized kitchen exhaust duct climbing beside left pier (clear of right-side AC unit)
+			var duct_x := center - half + 0.14
+			block(Vector3(duct_x, eave * 0.85, 0.22), Vector3(0.20, eave + 0.85, 0.20), palette.sheet)
+			block(Vector3(duct_x, eave + 1.32, 0.22), Vector3(0.28, 0.08, 0.28), palette.steel)
+			block(Vector3(center + 0.15, 0.172, 0.10), Vector3(0.96, 0.014, 0.42), palette.door_red)
 		Front.SALON:
 			var unmarked := custom_title == "-"
 			if not unmarked:
 				var label := custom_title if custom_title != "" else "丽人洗头房"
-				_front_sign(label, Vector3(center, eave - 0.18, 0.13), 2.35, palette.sign_red)
+				_front_sign(label, Vector3(center, eave - 0.18, 0.14), 2.35, palette.sign_red, 1)
 				if add_side_box:
-					_vertical_lightbox("洗\n头\n吹\n风", Vector3(half_wall - 0.22, 3.05, 0.34), palette.pink, Color("#fff3ec"))
-			_corrugated_awning(Vector3(center, 2.24, 0.14), 1.95, 0.50, 1.0, false)
+					_vertical_lightbox("洗\n头\n吹\n风", Vector3(half_wall - 0.22, 3.05, 0.42), palette.pink, Color("#fff3ec"))
+			_corrugated_awning(Vector3(center, 2.24, 0.14), 1.95, 0.52, 1.0, false, palette.pink)
 			_salon_interior(center, unmarked)
 		Front.MASSAGE:
 			var unmarked := custom_title == "-"
 			if not unmarked:
 				var label := custom_title if custom_title != "" else "足浴·养生按摩"
-				_front_sign(label, Vector3(center, eave - 0.20, 0.13), 2.55, palette.maroon)
-				_vertical_lightbox("按\n摩\n足\n浴", Vector3(half_wall - 0.24, 3.10, 0.32), palette.massage_glow, Color("#fff2dc"))
-			_corrugated_awning(Vector3(center, 2.24, 0.12), 2.20, 0.48, 1.0, false)
+				_front_sign(label, Vector3(center, eave - 0.20, 0.13), 2.55, palette.maroon, 2)
+				_vertical_lightbox("按\n摩\n足\n浴", Vector3(half_wall - 0.24, 3.10, 0.40), palette.massage_glow, Color("#fff2dc"))
+			_corrugated_awning(Vector3(center, 2.24, 0.12), 2.20, 0.50, 1.0, false, palette.massage_glow)
 			_massage_interior(center, unmarked)
 		Front.INN:
 			var label := custom_title if custom_title != "" else "鸿运小旅馆"
-			_front_sign(label, Vector3(0.0, eave - 0.18, 0.13), 2.75, palette.sign_red)
-			_vertical_lightbox("住\n宿\n钟\n点\n房", Vector3(half_wall - 0.20, 3.65, 0.36), palette.inn_glow, Color("#fff3dd"))
-			_corrugated_awning(Vector3(center, 2.24, 0.12), width + 0.40, 0.50, 1.0, false)
+			_front_sign(label, Vector3(0.0, eave - 0.18, 0.16), 2.75, palette.sign_red, 1)
+			_vertical_lightbox("住\n宿\n钟\n点\n房", Vector3(half_wall - 0.20, 3.65, 0.44), palette.inn_glow, Color("#fff3dd"))
+			_corrugated_awning(Vector3(center, 2.24, 0.12), width + 0.40, 0.54, 1.0, false, palette.inn_glow)
 			_inn_interior(center, width, half_wall)
 		Front.MINI_BOUTIQUE:
 			var label := custom_title if custom_title != "" else "小芳女装"
-			_front_sign(label, Vector3(center, eave - 0.20, 0.13), 2.35, palette.sign)
+			_front_sign(label, Vector3(center, eave - 0.14, 0.16), 2.35, palette.sign, 2)
 			if add_side_box:
-				_vertical_lightbox("特\n价\n女\n装", Vector3(half_wall - 0.22, 3.05, 0.34), palette.sign, Color("#fff0dd"))
-			_corrugated_awning(Vector3(center, 2.24, 0.12), width + 0.35, 0.52, 1.0, false)
+				_vertical_lightbox("特\n价\n女\n装", Vector3(half_wall - 0.22, 3.05, 0.42), palette.sign, Color("#fff0dd"))
 			_roller_door(Vector3(center, 2.04, -0.043), width - 0.052, 0.30)
 			_mini_boutique_interior(center, width)
+			# Foreground slipper bargain basket on threshold
+			var basket := Vector3(center + half - 0.35, 0.29, 0.34)
+			block(basket, Vector3(0.46, 0.24, 0.36), palette.blue)
+			for si in range(3):
+				block(basket + Vector3(-0.12 + float(si) * 0.12, 0.13, 0), Vector3(0.09, 0.05, 0.22), palette.cloth_rose)
+			_world_footprint(Rect2(basket.x - 0.25, basket.z - 0.20, 0.50, 0.40))
 		Front.GRAIN_OIL:
 			var label := custom_title if custom_title != "" else "惠民粮油店"
-			_front_sign(label, Vector3(center, eave - 0.22, 0.13), width + 0.25, palette.sign_amber)
-			_corrugated_awning(Vector3(center, 2.26, 0.12), width + 0.38, 0.56, 1.0, false)
+			_front_sign(label, Vector3(center, eave - 0.10, 0.17), width + 0.25, palette.sign_amber, 0)
+			_pvc_door_curtain(Vector3(center, 1.20, 0.10), width - 0.22, 1.94)
 			_roller_door(Vector3(center, 2.05, -0.043), width - 0.052, 0.26)
 			_grain_oil_interior(center)
 		Front.VEG_WAREHOUSE:
-			var label := custom_title if custom_title != "" else "蔬菜食品仓库"
-			_front_sign(label, Vector3(center, eave - 0.20, 0.13), width + 0.20, palette.blue)
-			_corrugated_awning(Vector3(center, 2.28, 0.12), width + 0.35, 0.62, 1.0, false)
+			var label := custom_title if custom_title != "" else "沃全鲜超市"
+			_front_sign(label, Vector3(center, eave + 0.02, 0.18), width + 0.25, palette.sign_red, 0)
+			_pvc_door_curtain(Vector3(center, 1.18, 0.10), width - 0.28, 1.90)
 			_roller_door(Vector3(center, 1.92, -0.043), width - 0.052, 0.62)
 			_veg_warehouse_interior(center, width)
 		Front.VEG_SHOP:
 			var label := custom_title if custom_title != "" else "鲜蔬门店"
-			_front_sign(label, Vector3(center, eave - 0.20, 0.13), width + 0.24, palette.sign_green)
-			_corrugated_awning(Vector3(center, 2.26, 0.12), width + 0.36, 0.56, 1.0, false)
+			_front_sign(label, Vector3(center, eave - 0.10, 0.15), width + 0.24, palette.sign_green, 3)
+			_pvc_door_curtain(Vector3(center, 1.20, 0.10), width - 0.24, 1.92)
 			_roller_door(Vector3(center, 2.04, -0.043), width - 0.052, 0.28)
 			_veg_shop_interior(center, width)
+			# Doorstep sloped vegetable crate & price card
+			var veg_box := Vector3(center - half + 0.38, 0.29, 0.35)
+			_produce_crate(veg_box - Vector3(0, 0.11, 0), palette.sign_green)
+			for vi in range(4):
+				block(veg_box + Vector3(-0.12 + float(vi % 2) * 0.22, 0.14, -0.08 + float(vi / 2) * 0.16),
+					Vector3(0.14, 0.10, 0.14), palette.veg_green)
+			block(veg_box + Vector3(0, 0.24, 0.18), Vector3(0.28, 0.15, 0.015), palette.ad_yellow, Basis(Vector3.RIGHT, -0.25))
+			text_front("青菜 2元", veg_box + Vector3(0, 0.24, 0.195), 0.048, Color("#852b25"))
+			_world_footprint(Rect2(veg_box.x - 0.26, veg_box.z - 0.26, 0.52, 0.52))
 		Front.FISH_SHOP:
 			var label := custom_title if custom_title != "" else "鲜鱼水产"
 			_front_sign(label, Vector3(center, eave - 0.20, 0.13), width + 0.24, palette.blue)
-			_corrugated_awning(Vector3(center, 2.26, 0.12), width + 0.36, 0.54, 1.0, false)
+			_corrugated_awning(Vector3(center, 2.26, 0.12), width + 0.36, 0.56, 1.0, false, palette.warm_lamp)
 			_roller_door(Vector3(center, 2.04, -0.043), width - 0.052, 0.28)
 			_fish_shop_interior(center, width)
 		Front.STAIR:
-			for step in range(9):
-				var z := -0.32 - step * 0.22
-				span(center - half + 0.075, center + half - 0.075, 0.15, 0.31 + step * 0.19, z - 0.22, z, palette.curb)
-				block(Vector3(center, 0.309 + step * 0.19, z - 0.019), Vector3(width - 0.16, 0.024, 0.065), palette.patched)
-			bar(Vector3(center + half - 0.095, 0.96, -0.27), Vector3(center + half - 0.095, 2.48, -2.08), 0.037, palette.steel)
-			_world_footprint(Rect2(center - half, -2.40, width, 2.08))
-			var note := Vector3(center + half + 0.31, 1.38, 0.029)
-			block(note, Vector3(0.28, 0.34, 0.043), palette.paper)
-			text_front("单间出租", note + Vector3(0, 0.092, 0.028), 0.055, Color("#775349"))
+			_stair_entrance(center, width, eave, half_wall, index)
+
+
+func _stair_entrance(center: float, width: float, _eave: float, _half_wall: float, index: int) -> void:
+	# Vary stairwell entries across buildings (stoop steps, push-ramps, iron gates, rails) so they don't look uniform.
+	var style: int = {6: 0, 10: 1, 13: 2, 45: 3}.get(index, index % 4)
+	var half := width * 0.5
+	var usable_w := width - 0.16
+	if style == 0:
+		# Protruding uneven 2-step concrete stoop outside doorway + brick dwarf pier + right-hand iron grab rail.
+		span(center - half - 0.06, center + half * 0.72, ROAD_Y, 0.19, 0.20, 0.46, palette.curb)
+		span(center - half * 0.78, center + half * 0.48, ROAD_Y, 0.10, 0.46, 0.68, palette.patched)
+		_world_footprint(Rect2(center - half - 0.06, 0.20, width * 0.86, 0.48))
+		span(center - half + 0.04, center - half + 0.22, 0.16, 1.24, -1.65, 0.34, palette.old_red)
+		for step in range(9):
+			var z := -0.26 - step * 0.21
+			span(center - half + 0.22, center + half - 0.07, 0.15, 0.31 + step * 0.18, z - 0.21, z, palette.curb)
+			block(Vector3(center + 0.07, 0.309 + step * 0.18, z - 0.018), Vector3(usable_w - 0.15, 0.024, 0.06), palette.patched)
+		bar(Vector3(center + half - 0.09, 0.92, 0.28), Vector3(center + half - 0.09, 2.38, -2.04), 0.036, palette.steel)
+		var note := Vector3(center - half + 0.13, 1.38, 0.35)
+		block(note, Vector3(0.24, 0.30, 0.036), palette.paper)
+		text_front("单间出租", note + Vector3(0, 0.06, 0.022), 0.048, Color("#775349"))
+	elif style == 1:
+		# Narrow terrazzo steps paired with a sloped e-bike concrete wheel ramp along the left cheek.
+		var ramp_w := 0.26
+		var tread_left := center - half + 0.08 + ramp_w
+		var tread_right := center + half - 0.08
+		for step in range(10):
+			var z := -0.22 - step * 0.19
+			span(tread_left, tread_right, 0.15, 0.30 + step * 0.17, z - 0.19, z, palette.cream_tiles)
+			block(Vector3((tread_left + tread_right) * 0.5, 0.302 + step * 0.17, z - 0.016),
+				Vector3(tread_right - tread_left - 0.02, 0.020, 0.048), palette.steel)
+		var ramp_slope := atan2(1.70, 1.90)
+		block(Vector3(tread_left - ramp_w * 0.5, 1.05, -1.16), Vector3(ramp_w, 0.14, 2.55), palette.patched, Basis(Vector3.RIGHT, ramp_slope))
+		bar(Vector3(center + half - 0.10, 0.88, -0.20), Vector3(center + half - 0.10, 2.42, -2.02), 0.034, palette.rust)
+		var note := Vector3(center + half + 0.30, 1.44, 0.028)
+		block(note, Vector3(0.26, 0.32, 0.038), palette.ad_yellow)
+		text_front("拎包入住", note + Vector3(0, 0.07, 0.024), 0.052, Color("#7a3228"))
+	elif style == 2:
+		# Raised masonry apron + ajar green iron gate + lower coarse steps turning onto mid-landing.
+		span(center - half - 0.05, center + half + 0.05, ROAD_Y, 0.19, 0.12, 0.40, palette.mortar)
+		_world_footprint(Rect2(center - half - 0.05, 0.12, width + 0.10, 0.28))
+		_gate_leaf(Vector3(center - half + 0.09, 0.94, -0.34), Basis(Vector3.UP, PI * 0.5), 0.58)
+		_gate_leaf(Vector3(center + half - 0.24, 0.94, 0.01), Basis(Vector3.UP, -0.18), 0.44)
+		for step in range(6):
+			var z := -0.35 - step * 0.24
+			span(center - half + 0.08, center + half - 0.08, 0.15, 0.32 + step * 0.20, z - 0.24, z, palette.curb)
+		span(center - half + 0.08, center + half - 0.08, 0.15, 1.38, -2.40, -1.78, palette.patched)
+		bar(Vector3(center - half + 0.10, 0.96, -0.30), Vector3(center - half + 0.10, 2.15, -1.78), 0.034, palette.green)
+	else:
+		# Wide double-width stoop with central pipe divider & tenant cluster mailbox on left jamb.
+		span(center - half - 0.10, center + half + 0.10, ROAD_Y, 0.18, 0.16, 0.48, palette.curb)
+		_world_footprint(Rect2(center - half - 0.10, 0.16, width + 0.20, 0.32))
+		for step in range(9):
+			var z := -0.28 - step * 0.22
+			span(center - half + 0.08, center + half - 0.08, 0.15, 0.31 + step * 0.185, z - 0.22, z, palette.curb)
+			block(Vector3(center, 0.308 + step * 0.185, z - 0.02), Vector3(usable_w - 0.04, 0.022, 0.055), palette.patched)
+		bar(Vector3(center, 0.94, 0.32), Vector3(center, 2.46, -2.06), 0.036, palette.steel)
+		block(Vector3(center - half - 0.34, 1.46, 0.035), Vector3(0.42, 0.34, 0.11), palette.sheet)
+		var note := Vector3(center + half + 0.31, 1.36, 0.029)
+		block(note, Vector3(0.28, 0.34, 0.043), palette.paper)
+		text_front("单间出租", note + Vector3(0, 0.092, 0.028), 0.055, Color("#775349"))
+	_world_footprint(Rect2(center - half, -2.40, width, 2.08))
+
+
+func _shopfront_threshold(left: float, right: float, variant: int) -> void:
+	# Irregular village doorstep aprons & ramps (matching Field Photo 5 sloped entries).
+	var style := variant % 5
+	if style == 0:
+		span(left - 0.06, right - 0.45, ROAD_Y, 0.092, 0.25, 0.48, palette.patched)
+		block(Vector3(right - 0.22, 0.120, 0.40), Vector3(0.46, 0.072, 0.34), palette.curb, Basis(Vector3.RIGHT, 0.22))
+	elif style == 1:
+		var split_x := lerpf(left, right, 0.66)
+		span(left - 0.05, split_x, ROAD_Y, 0.095, 0.25, 0.50, palette.patched)
+		span(split_x, right + 0.03, ROAD_Y, 0.126, 0.25, 0.39, palette.curb)
+	elif style == 2:
+		span(left - 0.04, right + 0.04, ROAD_Y, 0.105, 0.25, 0.49, palette.cream_tiles)
+	elif style == 3:
+		span(left - 0.02, right + 0.02, ROAD_Y, 0.088, 0.25, 0.38, palette.patched)
+	else:
+		span(left - 0.06, right + 0.06, ROAD_Y, 0.102, 0.25, 0.52, palette.curb)
+		var rail_x := left + 0.05
+		bar(Vector3(rail_x, 0.15, 0.46), Vector3(rail_x, 0.78, 0.46), 0.022, palette.rust)
+		bar(Vector3(rail_x, 0.78, 0.46), Vector3(rail_x, 0.84, 0.04), 0.022, palette.rust)
+
+
+func _upper_exterior_door(at: Vector3, facing_east: bool, door_paint: String) -> void:
+	var yaw := PI * 0.5 if facing_east else 0.0
+	var orient := Vector3(0.0, yaw, 0.0)
+	var fwd := Vector3(1.0, 0.0, 0.0) if facing_east else Vector3(0.0, 0.0, 1.0)
+	block(at, Vector3(0.76, 1.76, 0.075), palette.shadow, Basis(Vector3.UP, yaw))
+	beveled_panel(at + fwd * 0.025, Vector3(0.68, 1.68, 0.042), 0.012, door_paint, orient)
+	block(at + fwd * 0.052 + Vector3(0.20, -0.04, 0.0) if not facing_east else at + fwd * 0.052 + Vector3(0.0, -0.04, -0.20),
+		Vector3(0.026, 0.095, 0.032), palette.rust, Basis(Vector3.UP, yaw))
+	block(at + fwd * 0.12 + Vector3(0.0, 0.92, 0.0), Vector3(0.92, 0.075, 0.28), palette.patched, Basis(Vector3.UP, yaw))
+
+
+func _external_side_stair(half_width: float, depth: float, upper_y: float, index: int) -> void:
+	# Non-uniform exterior urban-village staircases attached to select dwellings/shops.
+	if index == 8:
+		# Exterior steel-and-concrete-tread stair climbing the exposed South gable wall of Frontage09.
+		var sx := half_width + 0.34
+		var z0 := -minf(depth - 0.55, 3.60)
+		var z1 := -0.55
+		block(Vector3(sx, 0.18, z0 + 0.12), Vector3(0.70, 0.20, 0.54), palette.curb)
+		for si in range(9):
+			var t := float(si) / 8.0
+			var sy := lerpf(0.32, upper_y - 0.08, t)
+			var sz := lerpf(z0 + 0.25, z1 - 0.35, t)
+			block(Vector3(sx, sy, sz), Vector3(0.64, 0.048, 0.24), palette.patched)
+		for rail_x: float in [sx - 0.26, sx + 0.30]:
+			bar(Vector3(rail_x, 0.26, z0 + 0.22), Vector3(rail_x, upper_y - 0.05, z1 - 0.30), 0.026, palette.rust)
+			bar(Vector3(rail_x, 1.05, z0 + 0.22), Vector3(rail_x, upper_y + 0.80, z1 - 0.30), 0.020, palette.steel)
+			for p_t: float in [0.0, 0.5, 1.0]:
+				var py := lerpf(0.32, upper_y - 0.05, p_t)
+				var pz := lerpf(z0 + 0.22, z1 - 0.30, p_t)
+				bar(Vector3(rail_x, py, pz), Vector3(rail_x, py + 0.82, pz), 0.018, palette.steel)
+		block(Vector3(sx, upper_y + 0.02, z1 + 0.08), Vector3(0.70, 0.08, 0.76), palette.patched)
+		for z_br: float in [z1 - 0.22, z1 + 0.38]:
+			bar(Vector3(half_width, upper_y - 0.56, z_br), Vector3(sx + 0.28, upper_y, z_br), 0.024, palette.rust)
+		bar(Vector3(sx + 0.32, upper_y + 0.04, z1 + 0.44), Vector3(sx + 0.32, upper_y + 0.84, z1 + 0.44), 0.020, palette.steel)
+		bar(Vector3(sx + 0.32, upper_y + 0.04, z1 - 0.28), Vector3(sx + 0.32, upper_y + 0.84, z1 + 0.44), 0.022, palette.steel)
+		_upper_exterior_door(Vector3(half_width + 0.03, upper_y + 0.94, z1 + 0.08), true, palette.door_red)
+		_world_footprint(Rect2(half_width, z0 - 0.16, 0.72, z1 - z0 + 0.62))
+	elif index == 7:
+		# Front-facade welded green steel stringer stair climbing left-to-right on Dongxiang West HOME.
+		var x0 := 0.28
+		var x1 := half_width - 0.20
+		var sz := 0.36
+		block(Vector3(x0, 0.20, sz), Vector3(0.46, 0.24, 0.60), palette.curb)
+		for si in range(9):
+			var t := float(si) / 8.0
+			var sx := lerpf(x0 + 0.14, x1 - 0.48, t)
+			var sy := lerpf(0.35, upper_y - 0.06, t)
+			block(Vector3(sx, sy, sz), Vector3(0.24, 0.036, 0.56), palette.green)
+		for rz: float in [sz - 0.26, sz + 0.26]:
+			bar(Vector3(x0 + 0.12, 0.32, rz), Vector3(x1 - 0.44, upper_y - 0.04, rz), 0.024, palette.rust)
+		bar(Vector3(x0 + 0.12, 1.06, sz + 0.26), Vector3(x1 - 0.44, upper_y + 0.78, sz + 0.26), 0.020, palette.steel)
+		for p_t: float in [0.0, 0.5, 1.0]:
+			var px := lerpf(x0 + 0.12, x1 - 0.44, p_t)
+			var py := lerpf(0.32, upper_y - 0.04, p_t)
+			bar(Vector3(px, py, sz + 0.26), Vector3(px, py + 0.78, sz + 0.26), 0.018, palette.steel)
+		block(Vector3(x1 - 0.14, upper_y, sz), Vector3(0.76, 0.08, 0.64), palette.steel)
+		for bx: float in [x1 - 0.44, x1 + 0.16]:
+			bar(Vector3(bx, upper_y - 0.52, 0.0), Vector3(bx, upper_y, sz + 0.26), 0.022, palette.rust)
+		bar(Vector3(x1 + 0.22, upper_y, sz + 0.26), Vector3(x1 + 0.22, upper_y + 0.78, sz + 0.26), 0.018, palette.steel)
+		bar(Vector3(x1 - 0.48, upper_y + 0.78, sz + 0.26), Vector3(x1 + 0.22, upper_y + 0.78, sz + 0.26), 0.020, palette.steel)
+		_upper_exterior_door(Vector3(x1 - 0.14, upper_y + 0.94, 0.04), false, palette.blue)
+		_world_footprint(Rect2(x0 - 0.24, 0.0, x1 - x0 + 0.48, 0.68))
+	elif index == 12:
+		# Masonry & coarse concrete dog-leg exterior stair on Dongxiang East HOME (opposite style & brick under-locker).
+		var x0 := 0.26
+		var x1 := half_width - 0.16
+		var sz := 0.39
+		var lx := x1 - 0.38
+		for li in range(2):
+			block(Vector3(lx, 0.19 + li * 0.16, sz + 0.24 - li * 0.14), Vector3(0.68, 0.16, 0.32), palette.curb)
+		span(x0 + 0.46, x0 + 1.48, ROAD_Y, 1.32, 0.04, sz + 0.22, palette.old_red)
+		block(Vector3(x0 + 0.97, 0.68, sz + 0.23), Vector3(0.56, 1.02, 0.028), palette.wood)
+		for si in range(8):
+			var t := float(si) / 7.0
+			var sx := lerpf(lx - 0.22, x0 + 0.54, t)
+			var sy := lerpf(0.46, upper_y - 0.06, t)
+			block(Vector3(sx, sy, sz), Vector3(0.24, 0.065, 0.60), palette.patched)
+		bar(Vector3(lx - 0.18, 1.18, sz + 0.28), Vector3(x0 + 0.48, upper_y + 0.74, sz + 0.28), 0.026, palette.rust)
+		for p_t: float in [0.0, 0.5, 1.0]:
+			var px := lerpf(lx - 0.18, x0 + 0.48, p_t)
+			var py := lerpf(0.48, upper_y - 0.04, p_t)
+			bar(Vector3(px, py, sz + 0.28), Vector3(px, py + 0.74, sz + 0.28), 0.020, palette.rust)
+		block(Vector3(x0 + 0.16, upper_y - 0.02, sz), Vector3(0.76, 0.10, 0.66), palette.curb)
+		_upper_exterior_door(Vector3(x0 + 0.16, upper_y + 0.92, 0.04), false, palette.door_red)
+		_world_footprint(Rect2(x0 - 0.24, 0.0, x1 - x0 + 0.42, 0.74))
+	elif index == 44:
+		# Steep open steel-stringer mezzanine stair on back alley WestLaneBack01 (climbs right-to-left).
+		var x0 := 0.42
+		var x1 := half_width - 0.18
+		var sz := 0.32
+		for si in range(8):
+			var t := float(si) / 7.0
+			var sx := lerpf(x1 - 0.16, x0 + 0.50, t)
+			var sy := lerpf(0.32, upper_y - 0.08, t)
+			block(Vector3(sx, sy, sz), Vector3(0.20, 0.036, 0.50), palette.wood)
+		for rz: float in [sz - 0.22, sz + 0.22]:
+			bar(Vector3(x1 - 0.12, 0.24, rz), Vector3(x0 + 0.46, upper_y - 0.06, rz), 0.024, palette.rust)
+		bar(Vector3(x1 - 0.12, 1.02, sz + 0.22), Vector3(x0 + 0.46, upper_y + 0.74, sz + 0.22), 0.018, palette.steel)
+		for p_t: float in [0.0, 0.5, 1.0]:
+			var px := lerpf(x1 - 0.12, x0 + 0.46, p_t)
+			var py := lerpf(0.30, upper_y - 0.06, p_t)
+			bar(Vector3(px, py, sz + 0.22), Vector3(px, py + 0.76, sz + 0.22), 0.018, palette.steel)
+		block(Vector3(x0 + 0.14, upper_y, sz), Vector3(0.72, 0.07, 0.56), palette.steel)
+		_upper_exterior_door(Vector3(x0 + 0.14, upper_y + 0.90, 0.04), false, palette.green)
+		_world_footprint(Rect2(x0 - 0.22, 0.0, x1 - x0 + 0.34, 0.60))
 
 
 func _vertical_lightbox(title: String, at: Vector3, frame_paint: String, ink_color: Color) -> void:
-	for y_off: float in [-0.55, 0.55]:
-		bar(Vector3(at.x, at.y + y_off, 0.04), Vector3(at.x, at.y + y_off, at.z - 0.08), 0.035, palette.rust)
-	beveled_panel(at, Vector3(0.14, 1.48, 0.42), 0.018, frame_paint)
-	text_front(title, at + Vector3(0.082, 0.02, 0), 0.165, ink_color, PI * 0.5)
-	text_front(title, at + Vector3(-0.082, 0.02, 0), 0.165, ink_color, -PI * 0.5)
+	# Projecting steel ladder-truss double-sided lightbox (Field Photos 2 & 3 style)
+	for y_off: float in [-0.62, 0.62]:
+		bar(Vector3(at.x, at.y + y_off, 0.02), Vector3(at.x, at.y + y_off, at.z + 0.24), 0.032, palette.rust)
+	bar(Vector3(at.x, at.y + 0.58, at.z + 0.16), Vector3(at.x, at.y + 0.86, 0.02), 0.022, palette.rust)
+	for rung in range(4):
+		var ry := lerpf(at.y - 0.54, at.y + 0.54, float(rung) / 3.0)
+		bar(Vector3(at.x, ry, 0.06), Vector3(at.x, ry, 0.16), 0.018, palette.rust)
+	rounded_block(at, Vector3(0.16, 1.56, 0.48), 0.020, palette.steel)
+	rounded_block(at, Vector3(0.14, 1.48, 0.43), 0.014, frame_paint)
+	text_front(title, at + Vector3(0.088, 0.02, 0), 0.17, ink_color, PI * 0.5)
+	text_front(title, at + Vector3(-0.088, 0.02, 0), 0.17, ink_color, -PI * 0.5)
 
 
 func _salon_interior(center: float, unmarked: bool = false) -> void:
@@ -425,7 +778,7 @@ func _salon_interior(center: float, unmarked: bool = false) -> void:
 	# Unmistakable dim pink neon lighting hint inside the room
 	_tube_lamp(Vector3(center + 0.50, 1.66, -0.04), 0.78, palette.pink, true)
 	_tube_lamp(Vector3(center, 2.12, -0.52), 0.88, palette.pink, false)
-	_practical_light(Vector3(center + 0.08, 1.82, -0.35), Color("#ff4b9a"), 3.25 if unmarked else 2.85, 3.80)
+	_practical_light(Vector3(center + 0.08, 1.82, -0.35), Color("#ff4b9a"), 1.25 if unmarked else 1.05, 3.00)
 	# Welcome mat + low cushioned waiting stool right inside the doorway + reclining wash chair & basin
 	block(Vector3(center, 0.18, -0.45), Vector3(0.84, 0.016, 0.46), palette.maroon)
 	_plastic_stool(Vector3(center + 0.16, 0.17, -0.78), palette.maroon)
@@ -449,7 +802,7 @@ func _massage_interior(center: float, unmarked: bool = false) -> void:
 		text_front("足浴\n推拿\n刮痧", poster + Vector3(0, 0.02, 0.014), 0.105, Color("#8a3f46"))
 	_tube_lamp(Vector3(center + 0.72, 1.62, -0.04), 0.82, palette.purple_glow, true)
 	_tube_lamp(Vector3(center, 2.10, -0.52), 0.96, palette.purple_glow, false)
-	_practical_light(Vector3(center + 0.12, 1.82, -0.35), Color("#b94eff"), 3.30 if unmarked else 2.80, 3.85)
+	_practical_light(Vector3(center + 0.12, 1.82, -0.35), Color("#b94eff"), 1.25 if unmarked else 1.05, 3.00)
 	# Low waiting stool near the open doorway + privacy curtain + massage bed deeper inside
 	_plastic_stool(Vector3(center + 0.18, 0.17, -0.78), palette.maroon)
 	for i in range(6):
@@ -555,7 +908,7 @@ func _oil_rack(at: Vector3, width: float, levels: int) -> void:
 
 func _veg_warehouse_interior(center: float, width: float) -> void:
 	_tube_lamp(Vector3(center, 2.15, -0.75), 1.30, palette.warm_lamp, false)
-	_practical_light(Vector3(center, 1.94, -0.60), Color("#f0ecd8"), 0.78, 3.10)
+	_practical_light(Vector3(center, 1.96, -0.55), Color("#ffe1a6"), 1.35, 3.60)
 	# Stacks of plastic vegetable crates loaded with greens/tomatoes
 	var crate_colors: Array[String] = [palette.blue, palette.plastic, palette.sign_green]
 	for col in range(3):
@@ -732,11 +1085,69 @@ func _roller_door(at: Vector3, width: float, height: float) -> void:
 	block(at - Vector3(0, height * 0.5 - 0.013, -0.032), Vector3(width + 0.024, 0.044, 0.044), palette.shadow)
 
 
-func _front_sign(title: String, at: Vector3, width: float, paint: String) -> void:
-	beveled_panel(at, Vector3(width, 0.43, 0.097), 0.018, paint)
-	text_front(title, at + Vector3(0, 0.022, 0.058), minf(width / (title.length() + 0.8), 0.266), Color("#eee1c6"))
+func _front_sign(title: String, at: Vector3, width: float, paint: String, style_variant: int = 0) -> void:
+	var depth := 0.14 if style_variant in [1, 2] else 0.11
+	var height := 0.52 if style_variant == 0 else 0.46
+	var face_z := at.z + depth * 0.5
+	rounded_block(at, Vector3(width, height, depth), 0.018, paint)
+	rounded_block(at + Vector3(0, height * 0.5 + 0.015, 0.028 if style_variant == 1 else 0.012),
+		Vector3(width + 0.06, 0.026, depth + (0.09 if style_variant == 1 else 0.04)), 0.008, palette.sheet)
+	if style_variant == 1:
+		rounded_block(Vector3(at.x, at.y + height * 0.5 - 0.004, face_z + 0.022),
+			Vector3(width - 0.10, 0.018, 0.020), 0.006, palette.warm_lamp)
+	elif style_variant == 0 and width > 3.0:
+		# Horizontal cream decorative ribbed bars flanking bold market signage (Field Photo 4 style)
+		for side: float in [-1.0, 1.0]:
+			var bx := at.x + side * (width * 0.5 - 0.28)
+			for ri in range(5):
+				var ry := at.y - 0.14 + float(ri) * 0.070
+				rounded_block(Vector3(bx, ry, face_z + 0.008), Vector3(0.32, 0.036, 0.022), 0.012, palette.washer)
+	elif style_variant == 2:
+		var slats := maxi(6, int(width / 0.24))
+		for si in range(slats):
+			var sx := lerpf(at.x - width * 0.45, at.x + width * 0.45, float(si) / float(slats - 1))
+			block(Vector3(sx, at.y, face_z + 0.003), Vector3(0.035, height - 0.06, 0.014), palette.steel)
+	var text_h := minf(width / (title.length() + 0.8), 0.266)
+	if style_variant in [0, 1]:
+		var tm := TextMesh.new()
+		tm.text = title
+		tm.font = Typeface.at_weight(800)
+		tm.font_size = 56
+		tm.pixel_size = text_h / 56.0
+		tm.depth = 0.026
+		primitive(tm, Vector3(at.x, at.y + 0.01, face_z + 0.016), palette.sign_ink_lit)
+	else:
+		text_front(title, Vector3(at.x, at.y + 0.016, face_z + 0.014), text_h, Color("#f2e6cf"))
 	for side: float in [-1.0, 1.0]:
-		block(at + Vector3(side * (width * 0.5 - 0.071), 0.146, 0.054), Vector3(0.019, 0.019, 0.013), palette.steel)
+		block(at + Vector3(side * (width * 0.5 - 0.071), 0.15, depth * 0.52), Vector3(0.019, 0.019, 0.013), palette.steel)
+		bar(at + Vector3(side * (width * 0.36), 0.22, -0.02), at + Vector3(side * (width * 0.36), 0.50, -0.07), 0.018, palette.rust)
+
+
+func _pvc_door_curtain(at: Vector3, width: float, height: float) -> void:
+	# Genuine translucent flexible PVC thermal doorway strips showing lit interior behind (Field Photo 4)
+	var strips := clampi(int(width / 0.22), 6, 12)
+	bar(Vector3(at.x - width * 0.5, at.y + height * 0.5 + 0.02, at.z),
+		Vector3(at.x + width * 0.5, at.y + height * 0.5 + 0.02, at.z), 0.032, palette.steel)
+	var pvc_mat := StandardMaterial3D.new()
+	pvc_mat.albedo_color = Color(0.84, 0.89, 0.92, 0.34)
+	pvc_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pvc_mat.roughness = 0.08
+	pvc_mat.metallic = 0.12
+	pvc_mat.rim_enabled = true
+	pvc_mat.rim = 0.38
+	pvc_mat.rim_tint = 0.45
+	var strip_w := (width / float(strips)) * 0.90
+	for i in range(strips):
+		var sx := lerpf(at.x - width * 0.45, at.x + width * 0.45, float(i) / float(maxi(1, strips - 1)))
+		var strip_z := at.z + (0.012 if i % 2 == 0 else -0.010)
+		var qm := BoxMesh.new()
+		qm.size = Vector3(strip_w, height, 0.008)
+		var mi := MeshInstance3D.new()
+		mi.mesh = qm
+		mi.material_override = pvc_mat
+		mi.position = Vector3(sx, at.y, strip_z)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		section.add_child(mi)
 
 
 func _street_electrical(x: float, eave: float, roof_y: float, index: int) -> void:
@@ -818,7 +1229,14 @@ func _corner_grocery(x: float) -> void:
 	for i in range(3):
 		_produce_crate(Vector3(x - 1.15, 0.18 + 0.229 * i, -0.20), palette.plastic if i != 1 else palette.blue)
 	_world_footprint(Rect2(x - 1.40, -0.54, 0.48, 0.54))
-	_practical_light(Vector3(x - 0.23, 1.99, -0.87), Color("#fff0ca"), 0.42, 2.45)
+	# Miniature corner checkout counter & warm tea-egg crock inside convenience shop
+	var cash := Vector3(x + 0.18, 0.55, -0.78)
+	block(cash, Vector3(0.76, 0.74, 0.44), palette.sign_green)
+	block(cash + Vector3(0, 0.39, 0), Vector3(0.80, 0.048, 0.48), palette.wood)
+	tube(cash + Vector3(-0.18, 0.41, 0.05), cash + Vector3(-0.18, 0.60, 0.05), 0.18, palette.steel)
+	block(cash + Vector3(0.18, 0.50, 0), Vector3(0.24, 0.18, 0.03), palette.black)
+	_world_footprint(Rect2(cash.x - 0.40, cash.z - 0.24, 0.80, 0.48))
+	_practical_light(Vector3(x - 0.10, 1.99, -0.45), Color("#ffe9be"), 1.25, 4.80)
 
 
 func _goods_shelf(at: Vector3, width: float, levels: int) -> void:
@@ -881,13 +1299,7 @@ func _tube_lamp(at: Vector3, length: float, material: String, upright: bool) -> 
 
 
 func _practical_light(at: Vector3, color: Color, energy: float, radius: float) -> void:
-	var light := OmniLight3D.new()
-	light.position = at
-	light.light_color = color
-	light.light_energy = energy
-	light.omni_range = radius
-	light.omni_attenuation = 1.42
-	section.add_child(light)
+	_add_night_lamp(at, color, energy * 0.62, radius * 0.90)
 
 
 func _grill(at: Vector3) -> void:
@@ -958,33 +1370,39 @@ func _village_street_life_props(parent: Node3D) -> void:
 	begin_section(parent, "StreetEdges")
 	var table := Layout.VILLAGE_TABLE
 	_dining_table(Vector3(table.x, SHOULDER_Y, table.y), true)
-	_dining_table(Vector3(92.75, SHOULDER_Y, -10.32), false)
+	_dining_table(Vector3(97.15, SHOULDER_Y, -11.92), false)
 	# Two tricycle/pushcart street-food stalls (三轮车手推小吃摊)
-	_tricycle_snack_stall(Vector3(92.42, 0.15, -4.35), -0.18, "煎饼果子·烤冷面", "现做现卖", true)
-	_tricycle_snack_stall(Vector3(92.40, SHOULDER_Y, -23.35), 0.05, "炸串·臭豆腐", "淀粉肠 5元", false)
-	# Roadside piles of jumbo black plastic garbage bags (keep Market Lane mouth clear for walking!)
-	_black_bag_trash_pile(Vector3(92.48, SHOULDER_Y, -18.70), 1, false)
-	_black_bag_trash_pile(Vector3(86.44, SHOULDER_Y, -31.02), 2, false)
-	# Old-style streetlamp utility poles covered in small ads (老式路灯电线杆 + 小广告)
+	_tricycle_snack_stall(Vector3(95.40, 0.15, -5.05), -0.18, "煎饼果子·烤冷面", "现做现卖", true)
+	_tricycle_snack_stall(Vector3(95.40, SHOULDER_Y, -26.85), 0.05, "炸串·臭豆腐", "淀粉肠 5元", false)
+	# Two village refuse collection corners tucked in blank piers/gaps (2 wheeled bins + black bag pile + flat cardboard & newspapers)
+	build_wheeled_trash_bin(Vector3(96.88, SHOULDER_Y, -21.02), -PI * 0.5, palette.wheelie_black, palette.wheelie_black, palette.black, palette.steel, "其他垃圾")
+	build_wheeled_trash_bin(Vector3(96.88, SHOULDER_Y, -21.72), -PI * 0.5, palette.wheelie_green, palette.wheelie_green, palette.black, palette.steel, "厨余垃圾")
+	_black_bag_trash_pile(Vector3(96.82, SHOULDER_Y, -22.55), 1, false)
+	build_wheeled_trash_bin(Vector3(88.04, SHOULDER_Y, -34.00), PI * 0.5, palette.wheelie_black, palette.wheelie_black, palette.black, palette.steel, "其他垃圾")
+	build_wheeled_trash_bin(Vector3(88.04, SHOULDER_Y, -34.68), PI * 0.5, palette.wheelie_green, palette.wheelie_green, palette.black, palette.steel, "厨余垃圾")
+	_black_bag_trash_pile(Vector3(88.08, SHOULDER_Y, -35.48), 2, false)
+	# Staggered old-style streetlamp utility poles covered in small ads along BOTH shoulders
 	var west_poles: Array[Vector3] = [
-		Vector3(86.88, SHOULDER_Y, -5.20),
-		Vector3(86.88, SHOULDER_Y, -17.65),
-		Vector3(86.88, SHOULDER_Y, -30.10),
-		Vector3(86.88, SHOULDER_Y, -41.20)
+		Vector3(89.80, SHOULDER_Y, -6.80),
+		Vector3(89.80, SHOULDER_Y, -21.15),
+		Vector3(89.80, SHOULDER_Y, -33.60),
+		Vector3(89.80, SHOULDER_Y, -44.70),
+		Vector3(89.80, SHOULDER_Y, -53.70)
 	]
 	var east_poles: Array[Vector3] = [
-		Vector3(92.12, SHOULDER_Y, -11.15),
-		Vector3(92.12, SHOULDER_Y, -24.80),
-		Vector3(92.12, SHOULDER_Y, -36.80)
+		Vector3(95.20, SHOULDER_Y, -12.75),
+		Vector3(95.20, SHOULDER_Y, -28.30),
+		Vector3(95.20, SHOULDER_Y, -40.30),
+		Vector3(95.20, SHOULDER_Y, -50.30)
 	]
 	for i in range(west_poles.size()):
 		_old_street_lamp_pole(west_poles[i], Vector3.RIGHT, i)
 	for i in range(east_poles.size()):
 		_old_street_lamp_pole(east_poles[i], Vector3.LEFT, i + 4)
 	_village_signpost()
-	_lane_wall_details(Vector2(86.42, -21.43), 1.0, "共用电表")
-	_doorstep_goods(Vector2(92.25, -31.10), 4)
-	_lane_clothes(Vector3(86.70, 0.127, -36.90), Vector3(86.72, 0.127, -38.30), 2.13, 1)
+	_lane_wall_details(Vector2(88.02, -24.93), 1.0, "共用电表")
+	_doorstep_goods(Vector2(96.65, -34.60), 4)
+	_lane_clothes(Vector3(88.30, 0.127, -40.40), Vector3(88.32, 0.127, -41.80), 2.13, 1)
 	_village_services(west_poles, east_poles)
 	finish_section()
 
@@ -1058,11 +1476,13 @@ func _tricycle_snack_stall(at: Vector3, yaw: float, banner_text: String, sub_tex
 		tube(wheel_c - w_axis, wheel_c + w_axis, 0.54, palette.black)
 		tube(wheel_c - w_axis * 1.15, wheel_c + w_axis * 1.15, 0.41, palette.steel)
 		tube(wheel_c - w_axis * 1.3, wheel_c + w_axis * 1.3, 0.10, palette.rust)
+		build_wheel_fender(xform, Vector3(side * 0.43, 0.28, -0.12), 0.305, 0.088, palette.yard_blue)
 	# Front bicycle fork, front wheel, frame tube, saddle & handlebars (local +Z is tricycle front)
 	var front_hub := xform * Vector3(0, 0.25, 0.92)
 	var fw_axis := frame * Vector3(0.026, 0, 0)
 	tube(front_hub - fw_axis, front_hub + fw_axis, 0.48, palette.black)
 	tube(front_hub - fw_axis * 1.15, front_hub + fw_axis * 1.15, 0.36, palette.steel)
+	build_wheel_fender(xform, Vector3(0.0, 0.25, 0.92), 0.275, 0.075, palette.yard_blue)
 	var stem_top := xform * Vector3(0, 0.92, 0.72)
 	for side: float in [-1.0, 1.0]:
 		bar(front_hub + frame * Vector3(side * 0.05, 0, 0), stem_top + frame * Vector3(side * 0.04, -0.14, 0.06), 0.024, palette.rust)
@@ -1073,6 +1493,12 @@ func _tricycle_snack_stall(at: Vector3, yaw: float, banner_text: String, sub_tex
 	bar(xform * Vector3(-0.30, 0.94, 0.70), xform * Vector3(0.30, 0.94, 0.70), 0.026, palette.steel)
 	for side: float in [-1.0, 1.0]:
 		bar(xform * Vector3(side * 0.22, 0.94, 0.70), xform * Vector3(side * 0.32, 0.94, 0.70), 0.038, palette.black)
+	# Handlebar bell, rearview mirror & hanging plastic bags on cabinet corner
+	block(xform * Vector3(-0.22, 0.97, 0.72), Vector3(0.042, 0.030, 0.042), palette.steel, frame)
+	bar(xform * Vector3(0.24, 0.94, 0.70), xform * Vector3(0.27, 1.08, 0.74), 0.012, palette.black)
+	block(xform * Vector3(0.27, 1.10, 0.75), Vector3(0.09, 0.065, 0.020), palette.black, frame)
+	block(xform * Vector3(-0.39, 0.65, 0.38), Vector3(0.016, 0.18, 0.11), palette.foam_white, frame)
+	tube(xform * Vector3(0.26, 0.81, 0.32), xform * Vector3(0.26, 0.97, 0.32), 0.088, palette.steel)
 	# Glass sneeze guard, griddle, skewers & condiment bottles on top
 	block(xform * Vector3(-0.37, 1.00, -0.12), Vector3(0.024, 0.34, 1.18), palette.glass, frame)
 	for gz: float in [-0.70, 0.46]:
@@ -1126,32 +1552,28 @@ func _tricycle_snack_stall(at: Vector3, yaw: float, banner_text: String, sub_tex
 	solid(min_x, max_x, min_z, max_z)
 
 
-func _black_bag_trash_pile(at: Vector3, variant: int, with_bin: bool) -> void:
+func _black_bag_trash_pile(at: Vector3, variant: int, _with_bin: bool = false) -> void:
 	# Dark damp curb stain underneath the garbage mound
-	block(at + Vector3(0.04, 0.008, 0.02), Vector3(1.55, 0.010, 1.35), palette.water, Basis(Vector3.UP, float(variant) * 0.7))
-	if with_bin:
-		var bin_at := at + Vector3(-0.42, 0.0, -0.22)
-		beveled_panel(bin_at + Vector3.UP * 0.44, Vector3(0.52, 0.78, 0.46), 0.04, palette.green)
-		block(bin_at + Vector3(0, 0.84, 0), Vector3(0.58, 0.07, 0.53), palette.green, Basis(Vector3.RIGHT, 0.18))
-		text_front("其他垃圾", bin_at + Vector3(0, 0.54, 0.242), 0.072, Color("#cccbba"))
+	block(at + Vector3(0.02, 0.006, 0.02), Vector3(1.38, 0.008, 1.24), palette.water, Basis(Vector3.UP, float(variant) * 0.7))
 	# Mound of jumbo bulging knotted black plastic garbage bags (2 tiers!)
 	var bag_mesh := SphereMesh.new()
 	bag_mesh.radial_segments = 14
 	bag_mesh.rings = 10
 	var layouts: Array[Array] = [
 		# [offset Vector3, scale Vector3, knot_yaw]
-		[Vector3(0.05, 0.24, 0.08), Vector3(0.68, 0.52, 0.62), 0.3],
-		[Vector3(0.52, 0.22, -0.10), Vector3(0.60, 0.48, 0.56), 1.4],
-		[Vector3(-0.34, 0.21, 0.34), Vector3(0.58, 0.44, 0.54), 2.2],
-		[Vector3(0.42, 0.19, 0.38), Vector3(0.52, 0.40, 0.48), 0.9],
-		[Vector3(-0.08, 0.20, -0.34), Vector3(0.56, 0.44, 0.50), 2.9],
+		[Vector3(0.04, 0.22, 0.05), Vector3(0.62, 0.48, 0.56), 0.3],
+		[Vector3(0.42, 0.20, -0.10), Vector3(0.56, 0.44, 0.50), 1.4],
+		[Vector3(-0.28, 0.19, 0.28), Vector3(0.54, 0.42, 0.48), 2.2],
+		[Vector3(0.32, 0.18, 0.30), Vector3(0.48, 0.38, 0.44), 0.9],
+		[Vector3(-0.08, 0.18, -0.28), Vector3(0.52, 0.40, 0.46), 2.9],
+		[Vector3(-0.34, 0.17, -0.14), Vector3(0.44, 0.36, 0.42), 1.1],
 		# Upper tier bags perched & slumped on top
-		[Vector3(0.18, 0.56, 0.05), Vector3(0.56, 0.44, 0.52), 1.9],
-		[Vector3(-0.14, 0.50, 0.18), Vector3(0.46, 0.38, 0.44), 0.6],
+		[Vector3(0.14, 0.50, 0.04), Vector3(0.50, 0.40, 0.46), 1.9],
+		[Vector3(-0.12, 0.45, 0.14), Vector3(0.42, 0.35, 0.40), 0.6],
 	]
+	var rot := Basis(Vector3.UP, float(variant) * 1.1)
 	for i in range(layouts.size()):
 		var item: Array = layouts[i]
-		var rot := Basis(Vector3.UP, float(variant) * 1.1)
 		var pos := at + rot * (item[0] as Vector3)
 		var sz := item[1] as Vector3
 		var mat: String = palette.black_bag if (i + variant) % 3 != 0 else palette.black_bag_alt
@@ -1161,16 +1583,32 @@ func _black_bag_trash_pile(at: Vector3, variant: int, with_bin: bool) -> void:
 		var side_lobe := primitive(bag_mesh, pos + rot * Vector3(sz.x * 0.20, -sz.y * 0.12, sz.z * 0.16), mat)
 		side_lobe.scale = sz * Vector3(0.72, 0.68, 0.74)
 		# Pinched tied neck + two flared plastic ears sticking out of the knot
-		var knot_at := pos + Vector3(0, sz.y * 0.46, 0)
+		var knot_at := pos + Vector3(0, sz.y * 0.44, 0)
 		var knot_basis := Basis(Vector3.UP, float(item[2]))
-		block(knot_at, Vector3(0.085, 0.065, 0.085), mat, knot_basis)
+		block(knot_at, Vector3(0.080, 0.062, 0.080), mat, knot_basis)
 		for ear: float in [-1.0, 1.0]:
 			var ear_tilt := knot_basis * Basis(Vector3.BACK, ear * 0.48)
-			block(knot_at + ear_tilt * Vector3(ear * 0.055, 0.065, 0), Vector3(0.06, 0.11, 0.03), mat, ear_tilt)
-	# Flattened corrugated cardboard box leaning beside the black bags
-	var carton := at + Vector3(0.68 if variant != 1 else -0.62, 0.05, 0.24)
-	block(carton, Vector3(0.46, 0.04, 0.38), palette.wood, Basis(Vector3.UP, -0.45 + variant).rotated(Vector3.RIGHT, 0.12))
-	solid(at.x - 0.65, at.x + 0.78, at.z - 0.52, at.z + 0.60)
+			block(knot_at + ear_tilt * Vector3(ear * 0.052, 0.060, 0), Vector3(0.058, 0.105, 0.028), mat, ear_tilt)
+	# Two flattened corrugated cardboard sheets spread on the ground beside the black bag heap
+	var c1_rot := Basis(Vector3.UP, 0.26 + float(variant) * 0.45)
+	var c1_at := at + rot * Vector3(0.30, 0.011, 0.48)
+	rounded_block(c1_at, Vector3(0.66, 0.010, 0.48), 0.004, palette.cardboard_sheet, c1_rot)
+	block(c1_at + c1_rot * Vector3(0.0, 0.006, 0.0), Vector3(0.64, 0.003, 0.045), palette.yellow, c1_rot)
+	var c2_rot := Basis(Vector3.UP, -0.58 + float(variant) * 0.35)
+	var c2_at := at + rot * Vector3(-0.34, 0.012, 0.44)
+	rounded_block(c2_at, Vector3(0.56, 0.009, 0.40), 0.004, palette.cardboard_sheet, c2_rot)
+	# Two rumpled open newspaper sheets lying partly beside/under the cardboard
+	var n1_rot := Basis(Vector3.UP, 0.72 + float(variant) * 0.60)
+	var n1_at := at + rot * Vector3(0.02, 0.016, 0.56)
+	block(n1_at, Vector3(0.42, 0.004, 0.54), palette.newsprint_sheet, n1_rot)
+	for li in range(3):
+		block(n1_at + n1_rot * Vector3(-0.08 + float(li) * 0.09, 0.003, -0.06 + float(li % 2) * 0.12),
+			Vector3(0.065, 0.002, 0.22), palette.patched, n1_rot)
+	var n2_rot := Basis(Vector3.UP, -1.05 + float(variant) * 0.50)
+	var n2_at := at + rot * Vector3(-0.46, 0.015, 0.14)
+	block(n2_at, Vector3(0.38, 0.004, 0.46), palette.newsprint_sheet, n2_rot)
+	block(n2_at + n2_rot * Vector3(0.02, 0.003, -0.10), Vector3(0.24, 0.002, 0.055), palette.patched, n2_rot)
+	solid(at.x - 0.56, at.x + 0.56, at.z - 0.50, at.z + 0.50)
 
 
 func _old_street_lamp_pole(at: Vector3, street_dir: Vector3, index: int) -> void:
@@ -1216,7 +1654,10 @@ func _old_street_lamp_pole(at: Vector3, street_dir: Vector3, index: int) -> void
 	bulb.radius = 0.068
 	bulb.height = 0.136
 	primitive(bulb, lamp_tip - Vector3.UP * 0.12, palette.sodium_lamp)
-	_practical_light(lamp_tip - Vector3.UP * 0.25, Color("#ffd18a"), 1.55, 7.8)
+	var down_aim := (dir * 0.22 + Vector3.DOWN).normalized()
+	var up_hint := Vector3.RIGHT if absf(dir.x) < 0.5 else Vector3.BACK
+	_add_night_spot(lamp_tip - Vector3.UP * 0.14, Basis.looking_at(down_aim, up_hint),
+		Color("#ffc052"), 2.45, 12.2, 64.0)
 	# Plastered small ads ("牛皮癣"小广告) all around eye level on the pole!
 	_small_ads_on_pole(at, index, 0.095)
 	solid(at.x - 0.13, at.x + 0.13, at.z - 0.13, at.z + 0.13)
@@ -1243,14 +1684,14 @@ func _small_ads_on_pole(pole_base: Vector3, seed_idx: int, pole_radius: float = 
 
 
 func _village_signpost() -> void:
-	var pole := Vector3(86.47, SHOULDER_Y, -4.62)
+	var pole := Vector3(89.47, SHOULDER_Y, -5.80)
 	tube(pole, pole + Vector3.UP * 3.49, 0.084, palette.steel)
 	var sign := pole + Vector3(0.39, 2.96, 0.017)
 	beveled_panel(sign, Vector3(0.97, 0.36, 0.074), 0.019, palette.blue)
 	text_front("东巷", sign + Vector3(0, 0.01, 0.052), 0.24, Color("#e8dfc9"))
 	_small_ads_on_pole(pole - Vector3.UP * 0.10, 9, 0.044)
 	solid(pole.x - 0.045, pole.x + 0.045, pole.z - 0.045, pole.z + 0.045)
-	var way := Vector3(86.41, 2.91, -13.61)
+	var way := Vector3(88.01, 2.91, -15.61)
 	beveled_panel(way, Vector3(1.37, 0.31, 0.074), 0.017, palette.green)
 	text_front("← 东巷西支巷", way + Vector3(0, 0.01, 0.049), 0.155, Color("#e5dfcf"))
 
@@ -1269,11 +1710,19 @@ func _village_services(west_poles: Array[Vector3], east_poles: Array[Vector3]) -
 	_service_span(west_poles[2] + Vector3.UP * top_h, east_poles[1] + Vector3.UP * (top_h - 0.18), 0.34, 3)
 	_service_span(west_poles[2] + Vector3.UP * (top_h - 0.18), east_poles[2] + Vector3.UP * top_h, 0.36, 3)
 	_service_span(west_poles[3] + Vector3.UP * top_h, east_poles[2] + Vector3.UP * (top_h - 0.14), 0.34, 3)
-	# Feeder drops from poles to building eaves
-	for p: Vector3 in west_poles:
-		_service_span(p + Vector3.UP * (top_h - 0.28), p + Vector3(-0.85, 3.00, -0.45), 0.16, 2)
-	for p: Vector3 in east_poles:
-		_service_span(p + Vector3.UP * (top_h - 0.28), p + Vector3(1.05, 3.05, 0.40), 0.16, 2)
+	if east_poles.size() > 3:
+		_service_span(west_poles[3] + Vector3.UP * (top_h - 0.16), east_poles[3] + Vector3.UP * top_h, 0.34, 3)
+	if west_poles.size() > 4 and east_poles.size() > 3:
+		_service_span(west_poles[4] + Vector3.UP * top_h, east_poles[3] + Vector3.UP * (top_h - 0.14), 0.34, 3)
+	# Irregular mid-height feeder drops from poles onto building walls and roof edges
+	for i in range(west_poles.size()):
+		var p := west_poles[i]
+		_service_span(p + Vector3.UP * (top_h - 0.28), p + Vector3(-1.35, 2.55 + float(i % 3) * 0.45, -0.55 + sin(float(i)) * 0.4), 0.24, 2)
+		_service_span(p + Vector3.UP * (top_h - 0.95), p + Vector3(-2.10, 2.25 + float((i + 1) % 3) * 0.35, 0.65), 0.20, 1)
+	for i in range(east_poles.size()):
+		var p := east_poles[i]
+		_service_span(p + Vector3.UP * (top_h - 0.28), p + Vector3(1.55, 2.75 + float(i % 3) * 0.40, 0.45 + cos(float(i)) * 0.35), 0.22, 2)
+		_service_span(p + Vector3.UP * (top_h - 0.90), p + Vector3(2.25, 2.35 + float((i + 1) % 3) * 0.35, -0.75), 0.26, 1)
 
 
 func _service_span(from: Vector3, to: Vector3, sag: float, strands: int = 3) -> void:
@@ -1335,28 +1784,28 @@ func _market_chess_table() -> void:
 
 
 func _bungalow_avenue_district(parent: Node3D) -> void:
-	# Bustling urban-village street frontages lining BOTH sides of 东巷平房区 (x = 64.5 .. 117.4)
+	# Bustling urban-village street frontages lining BOTH sides of 东巷平房区 (x = 66.1 .. 121.8)
 	var north_facing_south := 0.0
 	var south_facing_north := PI
 	var avenue_shops: Array[Array] = [
 		# [pos, size(width, depth), yaw, Front, Roof, wall_style, floors, custom_title, add_side_box]
-		# North-West side (between Xinghua crossroads and Dongxiang entrance, z = -5.00 facing South)
-		[Vector2(66.75, -5.00), Vector2(4.40, 5.40), north_facing_south, Front.GROCERY, Roof.TILES, 1, 2, "旺角小便利店", false],
-		[Vector2(71.25, -5.00), Vector2(4.50, 5.50), north_facing_south, Front.SNACK_SHOP, Roof.CONCRETE, 3, 2, "兰州拉面·小吃", false],
-		[Vector2(75.55, -5.00), Vector2(4.00, 5.40), north_facing_south, Front.SALON, Roof.UPPER_ROOM, 0, 2, "-", false],
-		[Vector2(79.90, -5.00), Vector2(4.50, 5.50), north_facing_south, Front.MASSAGE, Roof.CONCRETE, 2, 2, "-", false],
-		# North-East side (east of Dongxiang entrance, z = -5.00 facing South)
-		[Vector2(100.25, -5.00), Vector2(4.00, 5.20), north_facing_south, Front.MINI_BOUTIQUE, Roof.LEAN_TO, 2, 2, "平价小女装", true],
-		[Vector2(104.80, -5.00), Vector2(5.00, 5.40), north_facing_south, Front.GRAIN_OIL, Roof.TILES, 1, 2, "顺发粮油店", false],
-		[Vector2(109.60, -5.00), Vector2(4.50, 5.30), north_facing_south, Front.INN, Roof.CONCRETE, 0, 3, "金鑫小旅馆", false],
-		[Vector2(114.65, -5.00), Vector2(5.50, 5.40), north_facing_south, Front.VEG_WAREHOUSE, Roof.LEAN_TO, 3, 2, "鲜蔬食品仓库", false],
-		# South-East side (1-story urban-village bungalow shops at z = 15.45 facing North so FollowCamera sees cleanly over them!)
-		[Vector2(89.70, 15.45), Vector2(4.90, 5.20), south_facing_north, Front.SNACK_SHOP, Roof.TILES, 3, 1, "兴旺小吃店", true],
-		[Vector2(94.25, 15.45), Vector2(4.10, 5.10), south_facing_north, Front.SALON, Roof.LEAN_TO, 1, 1, "-", false],
-		[Vector2(98.60, 15.45), Vector2(4.50, 5.15), south_facing_north, Front.MASSAGE, Roof.CONCRETE, 2, 1, "-", false],
-		[Vector2(102.95, 15.45), Vector2(4.10, 5.10), south_facing_north, Front.MINI_BOUTIQUE, Roof.LEAN_TO, 0, 1, "欣欣小女装", true],
-		[Vector2(107.60, 15.45), Vector2(5.10, 5.20), south_facing_north, Front.GROCERY, Roof.TILES, 1, 1, "顺心小便利店", true],
-		[Vector2(112.70, 15.45), Vector2(5.00, 5.25), south_facing_north, Front.INN, Roof.CONCRETE, 3, 1, "宏达小旅馆", false],
+		# North-West side (varied 1-4F heights between Xinghua crossroads and Dongxiang entrance)
+		[Vector2(68.35, -6.60), Vector2(4.40, 5.40), north_facing_south, Front.GROCERY, Roof.TILES, 1, 1, "旺角小便利店", false],
+		[Vector2(72.85, -6.60), Vector2(4.50, 5.50), north_facing_south, Front.SNACK_SHOP, Roof.CONCRETE, 4, 3, "兰州拉面·小吃", false],
+		[Vector2(77.15, -6.60), Vector2(4.00, 5.40), north_facing_south, Front.SALON, Roof.UPPER_ROOM, 0, 1, "-", false],
+		[Vector2(81.50, -6.60), Vector2(4.50, 5.50), north_facing_south, Front.MASSAGE, Roof.CONCRETE, 5, 4, "-", false],
+		# North-East side (varied 1-4F heights east of Dongxiang entrance)
+		[Vector2(104.65, -6.60), Vector2(4.00, 5.20), north_facing_south, Front.MINI_BOUTIQUE, Roof.LEAN_TO, 2, 2, "平价小女装", true],
+		[Vector2(109.20, -6.60), Vector2(5.00, 5.40), north_facing_south, Front.GRAIN_OIL, Roof.TILES, 1, 1, "顺发粮油店", false],
+		[Vector2(114.00, -6.60), Vector2(4.50, 5.30), north_facing_south, Front.INN, Roof.CONCRETE, 5, 4, "金鑫小旅馆", false],
+		[Vector2(119.05, -6.60), Vector2(5.50, 5.40), north_facing_south, Front.VEG_WAREHOUSE, Roof.UPPER_ROOM, 4, 2, "鲜蔬食品仓库", false],
+		# South-East side (varied 1-2F low profiles keeping FollowCamera sightline clear!)
+		[Vector2(94.10, 17.05), Vector2(4.90, 5.20), south_facing_north, Front.SNACK_SHOP, Roof.TILES, 3, 1, "兴旺小吃店", true],
+		[Vector2(98.65, 17.05), Vector2(4.10, 5.10), south_facing_north, Front.SALON, Roof.UPPER_ROOM, 1, 1, "-", false],
+		[Vector2(103.00, 17.05), Vector2(4.50, 5.15), south_facing_north, Front.MASSAGE, Roof.CONCRETE, 2, 1, "-", false],
+		[Vector2(107.35, 17.05), Vector2(4.10, 5.10), south_facing_north, Front.MINI_BOUTIQUE, Roof.LEAN_TO, 0, 2, "欣欣小女装", true],
+		[Vector2(112.00, 17.05), Vector2(5.10, 5.20), south_facing_north, Front.GROCERY, Roof.TILES, 4, 1, "顺心小便利店", true],
+		[Vector2(117.10, 17.05), Vector2(5.00, 5.25), south_facing_north, Front.INN, Roof.CONCRETE, 3, 2, "宏达小旅馆", false],
 	]
 	for i in range(avenue_shops.size()):
 		var shop: Array = avenue_shops[i]
@@ -1372,45 +1821,50 @@ func _bungalow_avenue_district(parent: Node3D) -> void:
 func _bungalow_avenue_props(parent: Node3D) -> void:
 	begin_section(parent, "BungalowAvenueProps")
 	var walk_y := 0.15
-	# Poured concrete forecourt apron linking South sidewalk (z = 14.25) to South bungalow shopfronts (z = 15.45)
-	span(86.40, 116.50, 0.06, walk_y, 14.22, 15.60, palette.margin)
+	# Poured concrete forecourt apron linking South sidewalk (z = 15.85) to South bungalow shopfronts (z = 17.05)
+	span(90.80, 120.90, 0.06, walk_y, 15.82, 17.20, palette.margin)
 	# Outdoor eatery dining tables hugging North-West & South-East snack shops
 	var nw_table := Layout.BUNGALOW_DINING_NW
 	_dining_table(Vector3(nw_table.x, walk_y, nw_table.y), true, true)
 	var se_table := Layout.BUNGALOW_DINING_SE
 	_dining_table(Vector3(se_table.x, walk_y, se_table.y), true, true)
 	# Three tricycle/pushcart street-food stalls along North & South curbs (banners facing South toward FollowCamera!)
-	_tricycle_snack_stall(Vector3(70.60, walk_y, -1.08), PI * 0.5, "铁板鱿鱼·烤肠", "现烤现卖", false)
+	_tricycle_snack_stall(Vector3(72.20, walk_y, -1.08), PI * 0.5, "铁板鱿鱼·烤肠", "现烤现卖", false)
 	for stool_z: float in [-0.90, -1.36]:
-		var st := Vector3(69.38, walk_y, stool_z)
+		var st := Vector3(70.98, walk_y, stool_z)
 		_plastic_stool(st, palette.sign_red if stool_z > -1.1 else palette.blue)
 		solid(st.x - 0.17, st.x + 0.17, st.z - 0.17, st.z + 0.17)
-	_tricycle_snack_stall(Vector3(101.40, walk_y, -1.08), PI * 0.5, "卤味鸭脖·凉皮", "5元起", false)
+	_tricycle_snack_stall(Vector3(105.80, walk_y, -1.08), PI * 0.5, "卤味鸭脖·凉皮", "5元起", false)
 	for stool_z: float in [-0.90, -1.36]:
-		var st := Vector3(100.18, walk_y, stool_z)
+		var st := Vector3(104.58, walk_y, stool_z)
 		_plastic_stool(st, palette.blue if stool_z > -1.1 else palette.sign_red)
 		solid(st.x - 0.17, st.x + 0.17, st.z - 0.17, st.z + 0.17)
-	_tricycle_snack_stall(Vector3(90.60, walk_y, 9.95), PI * 0.5, "麻辣烫·关东煮", "热乎现煮", true)
-	# Four roadside piles of jumbo knotted black plastic garbage bags
-	_black_bag_trash_pile(Vector3(64.55, walk_y, -4.18), 3, true)
-	_black_bag_trash_pile(Vector3(82.45, walk_y, -4.22), 4, false)
-	_black_bag_trash_pile(Vector3(107.28, walk_y, -4.20), 5, false)
-	_black_bag_trash_pile(Vector3(96.32, walk_y, 14.62), 6, true)
+	_tricycle_snack_stall(Vector3(95.00, walk_y, 10.75), PI * 0.5, "麻辣烫·关东煮", "热乎现煮", true)
+	# Three bungalow refuse corners placed cleanly in blank gaps (2 wheeled bins + black bag mound + flat cardboard & newspapers)
+	build_wheeled_trash_bin(Vector3(84.55, walk_y, -5.95), 0.0, palette.wheelie_black, palette.wheelie_black, palette.black, palette.steel, "其他垃圾")
+	build_wheeled_trash_bin(Vector3(85.23, walk_y, -5.95), 0.0, palette.wheelie_green, palette.wheelie_green, palette.black, palette.steel, "厨余垃圾")
+	_black_bag_trash_pile(Vector3(86.05, walk_y, -5.85), 4, false)
+	build_wheeled_trash_bin(Vector3(122.25, walk_y, -5.95), 0.0, palette.wheelie_black, palette.wheelie_black, palette.black, palette.steel, "其他垃圾")
+	build_wheeled_trash_bin(Vector3(122.93, walk_y, -5.95), 0.0, palette.wheelie_green, palette.wheelie_green, palette.black, palette.steel, "厨余垃圾")
+	_black_bag_trash_pile(Vector3(123.75, walk_y, -5.85), 5, false)
+	build_wheeled_trash_bin(Vector3(120.10, walk_y, 16.28), PI, palette.wheelie_black, palette.wheelie_black, palette.black, palette.steel, "其他垃圾")
+	build_wheeled_trash_bin(Vector3(120.78, walk_y, 16.28), PI, palette.wheelie_green, palette.wheelie_green, palette.black, palette.steel, "厨余垃圾")
+	_black_bag_trash_pile(Vector3(121.62, walk_y, 16.18), 6, false)
 	# Old-style concrete utility streetlamp poles plastered with small ads along BOTH curbs
 	var north_poles: Array[Vector3] = [
-		Vector3(66.40, walk_y, -0.45),
-		Vector3(76.20, walk_y, -0.45),
-		Vector3(85.40, walk_y, -0.45),
-		Vector3(96.20, walk_y, -0.45),
-		Vector3(105.60, walk_y, -0.45),
-		Vector3(114.60, walk_y, -0.45),
+		Vector3(68.00, walk_y, -0.45),
+		Vector3(77.80, walk_y, -0.45),
+		Vector3(87.00, walk_y, -0.45),
+		Vector3(100.60, walk_y, -0.45),
+		Vector3(110.00, walk_y, -0.45),
+		Vector3(119.00, walk_y, -0.45),
 	]
 	var south_poles: Array[Vector3] = [
-		Vector3(70.80, walk_y, 9.35),
-		Vector3(81.40, walk_y, 9.35),
-		Vector3(93.80, walk_y, 9.35),
-		Vector3(103.60, walk_y, 9.35),
-		Vector3(113.40, walk_y, 9.35),
+		Vector3(72.40, walk_y, 9.35),
+		Vector3(83.00, walk_y, 9.35),
+		Vector3(98.20, walk_y, 9.35),
+		Vector3(108.00, walk_y, 9.35),
+		Vector3(117.80, walk_y, 9.35),
 	]
 	for i in range(north_poles.size()):
 		_old_street_lamp_pole(north_poles[i], Vector3.BACK, 10 + i)
@@ -1424,11 +1878,11 @@ func _bungalow_avenue_props(parent: Node3D) -> void:
 		_service_span(south_poles[i - 1] + Vector3.UP * top_h, south_poles[i] + Vector3.UP * top_h, 0.34, 4)
 	# Feeder drops from poles to building eaves
 	for p: Vector3 in north_poles:
-		if p.x < 83.0 or p.x > 97.5:
-			_service_span(p + Vector3.UP * (top_h - 0.22), Vector3(p.x + 0.65, 3.00, -4.85), 0.20, 2)
+		if p.x < 85.0 or p.x > 100.0:
+			_service_span(p + Vector3.UP * (top_h - 0.22), Vector3(p.x + 0.65, 3.00, -6.45), 0.20, 2)
 	for p: Vector3 in south_poles:
-		if p.x > 87.5:
-			_service_span(p + Vector3.UP * (top_h - 0.22), Vector3(p.x - 0.55, 2.85, 15.30), 0.20, 2)
+		if p.x > 91.5:
+			_service_span(p + Vector3.UP * (top_h - 0.22), Vector3(p.x - 0.55, 2.85, 16.90), 0.20, 2)
 	# Cross-avenue cables connecting North & South utility lines
 	_service_span(north_poles[0] + Vector3.UP * (top_h + 0.05), south_poles[0] + Vector3.UP * (top_h + 0.05), 0.22, 2)
 	_service_span(north_poles[1] + Vector3.UP * (top_h + 0.05), south_poles[1] + Vector3.UP * (top_h + 0.05), 0.22, 2)
@@ -1443,12 +1897,12 @@ func _west_lane_village_block(parent: Node3D) -> void:
 	# convenience store, plus a 2-story rear residential row preserving the chess courtyard.
 	var buildings: Array[Array] = [
 		# [name, pos, size(width, depth), yaw, Front, Roof, wall_style, floors, title, side_box]
-		["WestLaneShop01", Vector2(66.35, -13.85), Vector2(4.15, 5.40), 0.0, Front.CLOSED_SHUTTER, Roof.CONCRETE, 2, 2, "", false],
-		["WestLaneShop02", Vector2(70.70, -13.85), Vector2(4.50, 5.50), 0.0, Front.VEG_SHOP, Roof.TILES, 1, 2, "鲜蔬门店", false],
-		["WestLaneShop03", Vector2(75.25, -13.85), Vector2(4.50, 5.45), 0.0, Front.FISH_SHOP, Roof.LEAN_TO, 3, 2, "鲜鱼水产", false],
-		["WestLaneShop04", Vector2(79.85, -13.85), Vector2(4.60, 5.40), 0.0, Front.GROCERY, Roof.CONCRETE, 0, 2, "兴华便利店", true],
-		["WestLaneBack01", Vector2(67.40, -23.60), Vector2(6.10, 5.20), 0.0, Front.HOME, Roof.TILES, 1, 2, "", false],
-		["WestLaneBack02", Vector2(73.60, -23.60), Vector2(6.15, 5.20), 0.0, Front.STAIR, Roof.CONCRETE, 2, 2, "", false],
+		["WestLaneShop01", Vector2(67.95, -17.35), Vector2(4.15, 5.40), 0.0, Front.CLOSED_SHUTTER, Roof.CONCRETE, 4, 3, "", false],
+		["WestLaneShop02", Vector2(72.30, -17.35), Vector2(4.50, 5.50), 0.0, Front.VEG_SHOP, Roof.TILES, 1, 1, "鲜蔬门店", false],
+		["WestLaneShop03", Vector2(76.85, -17.35), Vector2(4.50, 5.45), 0.0, Front.FISH_SHOP, Roof.LEAN_TO, 5, 2, "鲜鱼水产", false],
+		["WestLaneShop04", Vector2(81.45, -17.35), Vector2(4.60, 5.40), 0.0, Front.GROCERY, Roof.CONCRETE, 0, 3, "兴华便利店", true],
+		["WestLaneBack01", Vector2(69.00, -27.10), Vector2(6.10, 5.20), 0.0, Front.HOME, Roof.TILES, 1, 3, "", false],
+		["WestLaneBack02", Vector2(75.20, -27.10), Vector2(6.15, 5.20), 0.0, Front.STAIR, Roof.UPPER_ROOM, 4, 2, "", false],
 	]
 	for i in range(buildings.size()):
 		var b: Array = buildings[i]
@@ -1459,20 +1913,36 @@ func _west_lane_village_block(parent: Node3D) -> void:
 			int(b[6]), int(b[7]), i + 40, b[8] as String, bool(b[9]), false)
 		finish_section()
 	begin_section(parent, "WestLaneProps")
-	# Fill the narrow concrete shoulder between MARKET_LANE south edge and rear wall of NW bungalow shops
-	span(63.93, 85.90, 0.055, ROAD_Y, -11.27, -10.38, palette.margin)
-	# Two weathered streetlamp poles with small ads aligned to building edges (leaving shopfronts unobstructed)
+	# Granite curbstone framing the widened 1.71m North sidewalk along MARKET_LANE.
+	emit_curb_run(65.53, 87.48, MARKET_LANE.position.y - 0.18, MARKET_LANE.position.y,
+		ROAD_Y - 0.02, 0.160, 1.0, true, palette.curb, false, false)
+	# Concrete shoulder linking MARKET_LANE south edge (-13.27) to rear wall of NW bungalow shops (-12.00)
+	span(65.53, 87.55, 0.055, ROAD_Y, -13.27, -11.98, palette.margin)
+	# Three weathered streetlamp poles along West Lane + two along each inner residential back alley
 	var lane_poles: Array[Vector3] = [
-		Vector3(64.45, ROAD_Y, -11.02),
-		Vector3(77.55, ROAD_Y, -11.02),
+		Vector3(66.05, ROAD_Y, -13.02),
+		Vector3(74.80, ROAD_Y, -13.02),
+		Vector3(82.80, ROAD_Y, -13.02),
 	]
 	for i in range(lane_poles.size()):
 		_old_street_lamp_pole(lane_poles[i], Vector3.FORWARD, 32 + i)
 	var top_h := 4.52
-	_service_span(lane_poles[0] + Vector3.UP * top_h, lane_poles[1] + Vector3.UP * top_h, 0.34, 3)
-	_service_span(lane_poles[1] + Vector3.UP * top_h, Vector3(86.88, SHOULDER_Y + top_h, -17.65), 0.36, 3)
+	for i in range(1, lane_poles.size()):
+		_service_span(lane_poles[i - 1] + Vector3.UP * top_h, lane_poles[i] + Vector3.UP * top_h, 0.34, 3)
+	_service_span(lane_poles.back() + Vector3.UP * top_h, Vector3(89.80, SHOULDER_Y + top_h, -21.15), 0.36, 3)
 	for p: Vector3 in lane_poles:
-		_service_span(p + Vector3.UP * (top_h - 0.24), Vector3(p.x + 0.55, 3.02, -13.70), 0.18, 2)
+		if p.x < 83.5:
+			_service_span(p + Vector3.UP * (top_h - 0.24), Vector3(p.x + 0.55, 3.02, -17.20), 0.18, 2)
+	var inner_poles: Array[Vector3] = [
+		Vector3(66.20, 0.15, -23.05),
+		Vector3(78.00, 0.15, -23.05),
+		Vector3(93.90, 0.08, 23.62),
+		Vector3(106.90, 0.08, 23.62),
+	]
+	for i in range(inner_poles.size()):
+		_old_street_lamp_pole(inner_poles[i], Vector3.BACK if i >= 2 else Vector3.FORWARD, 36 + i)
+	_service_span(inner_poles[0] + Vector3.UP * top_h, inner_poles[1] + Vector3.UP * top_h, 0.32, 2)
+	_service_span(inner_poles[2] + Vector3.UP * top_h, inner_poles[3] + Vector3.UP * top_h, 0.32, 2)
 	# Clothesline strung across the quiet inner alley between front & rear 2-story buildings
-	_lane_clothes(Vector3(66.40, 0.15, -23.40), Vector3(68.80, 0.15, -23.40), 2.15, 2)
+	_lane_clothes(Vector3(68.00, 0.15, -26.90), Vector3(70.40, 0.15, -26.90), 2.15, 2)
 	finish_section()

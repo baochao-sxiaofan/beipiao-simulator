@@ -1,6 +1,6 @@
 @tool
 extends "res://street/street_village_main.gd"
-const BRANCH_WALK := 2.42
+const BRANCH_WALK := 3.80
 
 var signals: Array[Dictionary] = []
 var last_signal := -1
@@ -49,7 +49,7 @@ func ground_height(at: Vector2) -> float:
 		return 0.018
 	if at.x >= Layout.JUNCTION_WEST - BRANCH_WALK and at.x <= Layout.JUNCTION_EAST + BRANCH_WALK:
 		return 0.15
-	if at.y >= Layout.SIDEWALK_BACK_EDGE and at.y <= 14.25:
+	if at.y >= Layout.SIDEWALK_BACK_EDGE and at.y <= 15.85:
 		return 0.15
 	if Layout.MARKET.has_point(at):
 		return 0.15
@@ -71,20 +71,23 @@ func _junction_ground() -> void:
 	var pads := [Vector2(Layout.DISTRICT_EDGE, left), Vector2(right, Layout.ROAD_END_EAST + 4.0)]
 	for pad in pads:
 		span(pad.x, pad.y, -0.089, 0.065, Layout.BRANCH_END_NORTH, Layout.SIDEWALK_BACK_EDGE, palette.concrete)
-		span(pad.x, pad.y, -0.089, 0.065, 14.25, Layout.BRANCH_END_SOUTH, palette.concrete)
+		span(pad.x, pad.y, -0.089, 0.065, 15.85, Layout.BRANCH_END_SOUTH, palette.concrete)
 	var walks := [Vector2(left - BRANCH_WALK, left), Vector2(right, right + BRANCH_WALK)]
 	for side in walks:
 		for run in [Vector2(Layout.BRANCH_END_NORTH, Layout.SIDEWALK_BACK_EDGE),
-				Vector2(14.25, Layout.BRANCH_END_SOUTH)]:
+				Vector2(15.85, Layout.BRANCH_END_SOUTH)]:
 			span(side.x, side.y, 0.061, 0.15, run.x, run.y, palette.paving)
 	for curb_x in [left - 0.10, right + 0.10]:
-		for run in [
-			Vector2(Layout.BRANCH_END_NORTH, Layout.CROSSING_NORTH - 1.32),
-			Vector2(Layout.CROSSING_NORTH + 1.32, -0.19),
-			Vector2(south + 0.18, Layout.CROSSING_SOUTH - 1.23),
-			Vector2(Layout.CROSSING_SOUTH + 1.23, Layout.BRANCH_END_SOUTH)
-		]:
-			span(curb_x - 0.10, curb_x + 0.10, 0.14, 0.159, run.x, run.y, palette.curb)
+		var road_dir := 1.0 if curb_x < center else -1.0
+		for r_i in range(4):
+			var run: Vector2 = [
+				Vector2(Layout.BRANCH_END_NORTH, Layout.CROSSING_NORTH - 1.32),
+				Vector2(Layout.CROSSING_NORTH + 1.32, -0.19),
+				Vector2(south + 0.18, Layout.CROSSING_SOUTH - 1.23),
+				Vector2(Layout.CROSSING_SOUTH + 1.23, Layout.BRANCH_END_SOUTH)
+			][r_i]
+			emit_curb_run(run.x, run.y, curb_x - 0.10, curb_x + 0.10, 0.015, 0.160, road_dir, false,
+				palette.curb, r_i == 1 or r_i == 3, r_i == 0 or r_i == 2, run.x, run.y, palette.yellow, palette.black)
 		for xing in [Layout.CROSSING_NORTH, Layout.CROSSING_SOUTH]:
 			var apron: float = curb_x + (-0.36 if curb_x < center else 0.36)
 			block(Vector3(apron, 0.152, xing), Vector3(0.55, 0.014, 2.43), palette.yellow)
@@ -199,7 +202,8 @@ func update_signals(phase: Layout.SignalPhase) -> void:
 func _market() -> void:
 	begin_section(self, "WestLaneGroundPad")
 	var bounds := Layout.MARKET
-	span(bounds.position.x - 0.15, bounds.end.x + 0.30, 0.064, 0.15, bounds.position.y, bounds.end.y + 0.76, palette.concrete)
+	# Stop cleanly at VILLAGE_MARKET_LANE north curb (bounds.end.y) so the 2.37m lane stays lower than the sidewalk.
+	span(bounds.position.x - 0.15, bounds.end.x + 0.30, 0.064, 0.15, bounds.position.y, bounds.end.y, palette.concrete)
 	finish_section()
 
 
@@ -213,7 +217,7 @@ func _factory() -> void:
 	var gate_left := left + 4.84
 	var gate_right := gate_left + 6.42
 	span(left, right, 0.065, 0.12, front, rear, palette.concrete)
-	span(gate_left - 0.61, gate_right + 0.61, 0.065, 0.122, 14.25, front, palette.concrete)
+	span(gate_left - 0.61, gate_right + 0.61, 0.065, 0.122, 15.85, front, palette.concrete)
 	for edge in [left, right]:
 		span(edge - 0.145, edge + 0.145, 0.12, 1.92, front, rear, palette.brick)
 		span(edge - 0.20, edge + 0.20, 1.92, 2.03, front, rear, palette.curb)

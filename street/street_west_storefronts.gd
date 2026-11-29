@@ -196,20 +196,7 @@ func _cyl(at: Vector3, r_top: float, r_bot: float, h: float, key: String, segs: 
 
 
 func _potted_plant(at: Vector3, h: float, with_red_flowers: bool = false) -> void:
-	var pot := CylinderMesh.new()
-	pot.top_radius = 0.21
-	pot.bottom_radius = 0.16
-	pot.height = 0.36
-	pot.radial_segments = 12
-	primitive(pot, at + Vector3(0, 0.18, 0), wd.pot_terracotta)
-	bar(at + Vector3(0, 0.32, 0), at + Vector3(0, h * 0.62, 0), 0.032, wd.trunk)
-	for i in range(7):
-		var ang := float(i) * TAU / 7.0
-		var tip := at + Vector3(cos(ang) * 0.38, h * (0.68 + float(i % 2) * 0.18), sin(ang) * 0.38)
-		bar(at + Vector3(0, h * 0.46, 0), tip, 0.022, wd.foliage_bright)
-		block(tip, Vector3(0.28, 0.14, 0.18), wd.foliage_bright, Basis(Vector3.UP, ang))
-		if with_red_flowers and i % 2 == 0:
-			block(tip + Vector3(0, 0.09, 0), Vector3(0.12, 0.10, 0.12), wd.flower_red)
+	build_potted_plant(at, h, wd.pot_terracotta, wd.trunk, wd.foliage_bright, wd.flower_red, with_red_flowers)
 
 
 # ==============================================================================
@@ -309,6 +296,8 @@ func _bay_qiming_bookstore(x0: float, x1: float, front: float) -> void:
 			primitive(lamp_sphere, Vector3(mid, 2.52, ch_z) + loff, wd.warm_glow)
 	for lx: float in [mid - 0.55, mid + 0.55]:
 		block(Vector3(lx, 2.74, front - 0.06), Vector3(0.20, 0.025, 0.20), wd.warm_glow)
+	add_omni_light(Vector3(mid, 2.38, front - 2.15), Color("#ffd16a"), 1.35, 6.2)
+	add_omni_light(Vector3(mid + 1.15, 2.38, front - 4.35), Color("#ffca5e"), 1.20, 5.8)
 
 	# --- 1. BACK WALL: floor-to-frieze walnut bookcases filled with real spines ---
 	var case_h := 2.36
@@ -596,6 +585,8 @@ func _bay_lijian_gym(x0: float, x1: float, front: float) -> void:
 	for lz: float in [front - 1.05, front - 2.45, front - 3.85, front - 5.20]:
 		block(Vector3(mid, 2.95, lz), Vector3(w - 0.85, 0.05, 0.19), paint.dark)
 		block(Vector3(mid, 2.92, lz), Vector3(w - 0.92, 0.025, 0.14), wd.cool_glow)
+	add_omni_light(Vector3(mid, 2.65, front - 1.85), Color("#ffdf94"), 1.30, 6.0)
+	add_omni_light(Vector3(mid, 2.65, front - 4.25), Color("#ffd882"), 1.10, 5.6)
 
 	# Side & Rear Walls (two-tone industrial grey dado + clean light upper concrete + wall graphics)
 	for wx: float in [x0 + 0.06, x1 - 0.06]:
@@ -907,6 +898,9 @@ func _bay_school_portal_lobby(x0: float, x1: float, front: float) -> void:
 			var lz := lerpf(front - 1.6, lobby_rear + 1.8, float(rz) / 2.0)
 			block(Vector3(lx, 3.46, lz), Vector3(0.46, 0.03, 0.46), paint.aluminum)
 			block(Vector3(lx, 3.445, lz), Vector3(0.40, 0.02, 0.40), wd.warm_glow)
+	add_omni_light(Vector3(mid - 2.4, 3.15, front - 2.2), Color("#ffd67a"), 1.40, 7.0)
+	add_omni_light(Vector3(mid + 2.4, 3.15, front - 2.2), Color("#ffd67a"), 1.40, 7.0)
+	add_omni_light(Vector3(mid, 3.15, front - 5.6), Color("#ffcf6e"), 1.05, 6.0)
 	# Suspended directional floor guide sign in the lobby center (positioned cleanly below the glass transom!)
 	for hx: float in [-1.20, 1.20]:
 		bar(Vector3(mid + hx, 3.48, front - 2.40), Vector3(mid + hx, 2.62, front - 2.40), 0.012, paint.silver)

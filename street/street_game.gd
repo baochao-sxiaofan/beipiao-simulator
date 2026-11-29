@@ -45,6 +45,9 @@ const SHOP_DOOR_CAMERA_OFFSET := Vector3(0.65, 2.45, 2.68)
 @onready var hud := $StreetHUD as StreetHud
 @onready var sky_light := $OvercastSun as DirectionalLight3D
 @onready var ambient := ($WorldEnvironment as WorldEnvironment).environment.duplicate() as Environment
+@onready var sky_res := ambient.sky.duplicate() as Sky
+@onready var sky_mat := sky_res.sky_material.duplicate() as ProceduralSkyMaterial
+@onready var post_grade := ($ColorGrade/Grade as ColorRect).material as ShaderMaterial
 @onready var daylight_energy := sky_light.light_energy
 @onready var daylight_color := sky_light.light_color
 @onready var daylight_ambient_energy := ambient.ambient_light_energy
@@ -69,6 +72,8 @@ var rented_shared_bike := false
 
 
 func _ready() -> void:
+	sky_res.sky_material = sky_mat
+	ambient.sky = sky_res
 	($WorldEnvironment as WorldEnvironment).environment = ambient
 	ink_material = depth_ink.mesh.surface_get_material(0).duplicate() as ShaderMaterial
 	depth_ink.material_override = ink_material
@@ -81,11 +86,16 @@ func _ready() -> void:
 	for staff in life.clerks:
 		var sname := String(staff.name)
 		clerks_by_name[sname] = staff
-		if Interactions.PEOPLE.has(sname):
+		if Interactions.PEOPLE.has(sname) and not bool(Interactions.PEOPLE[sname].get("door_only", false)):
 			talkers.append(staff)
 	for key: String in Interactions.PEOPLE:
 		var prof: Dictionary = Interactions.PEOPLE[key]
-		if bool(prof.get("door_only", false)):
+		if not bool(prof.get("door_only", false)):
+			continue
+		if prof.has("doors"):
+			for door: Dictionary in prof.doors:
+				door_profiles.append(prof.merged(door))
+		else:
 			door_profiles.append(prof)
 	dialogue = Dialogue.new()
 	dialogue.name = "StreetDialogue"
@@ -97,7 +107,10 @@ func _ready() -> void:
 	dialogue.food_eaten.connect(_on_food_eaten)
 	dialogue.hunger_shifted.connect(_on_hunger_shifted)
 	dialogue.qiao_overnight_walk = _walk_into_qiao_shop
-	wenming.update_schedules(dialogue.hour_of_day(), 0.0, clerks_by_name, null, true)
+	var init_night_glow := _night_glow_at_period()
+	buildings.update_shop_schedules(dialogue.hour_of_day(), init_night_glow, clerks_by_name, null)
+	wenming.update_schedules(dialogue.hour_of_day(), 0.0, clerks_by_name, null, true, init_night_glow)
+	life.update_hotpot_diners(wenming.is_shop_open("hotpot", dialogue.hour_of_day()), dialogue.hour_of_day(), dialogue.day, true)
 	actor.rotation.y = PI - 0.45
 	actor.reset_pose()
 	stamina = _current_max_stamina()
@@ -111,7 +124,13 @@ func _physics_process(delta: float) -> void:
 		_step_player(delta)
 	if not dialogue.is_open():
 		dialogue.advance_minutes(delta * 1.5)
-	wenming.update_schedules(dialogue.hour_of_day(), delta, clerks_by_name, active_talker, false)
+	var cur_night_glow := _night_glow_at_period()
+	var hour := dialogue.hour_of_day()
+	for zone in [buildings, district, wenming, west_district]:
+		zone.update_storefront_signs(hour, cur_night_glow)
+	buildings.update_shop_schedules(hour, cur_night_glow, clerks_by_name, active_talker)
+	wenming.update_schedules(hour, delta, clerks_by_name, active_talker, false, cur_night_glow)
+	life.update_hotpot_diners(wenming.is_shop_open("hotpot", hour), hour, dialogue.day, false)
 	life.step(delta, ground_point, BODY_RADIUS, camera)
 	district.update_signals(Layout.signal_at(life.elapsed))
 	_update_interaction_prompt()
@@ -251,6 +270,8 @@ func _nearby_talker() -> NPC:
 	var closest := INF
 	for staff in talkers:
 		var profile: Dictionary = Interactions.PEOPLE[String(staff.name)]
+		if not staff.visible and not profile.has("counter"):
+			continue
 		var at := Vector2(staff.position.x, staff.position.z)
 		var distance := ground_point.distance_squared_to(at)
 		if distance >= closest:
@@ -534,7 +555,8 @@ func _leave_qiao_shop(qiao: NPC, home: Vector3, phone_was_visible: bool) -> void
 	_update_view()
 
 
-func _on_time_changed(_day: int, _period: int) -> void:
+func _on_time_changed(day_idx: int, _period: int) -> void:
+	life.update_hotpot_diners(wenming.is_shop_open("hotpot", dialogue.hour_of_day()), dialogue.hour_of_day(), day_idx, true)
 	_update_view()
 
 
@@ -621,11 +643,43 @@ func _update_view() -> void:
 	hud.show_location(Layout.location_name(ground_point))
 	var village_light := smoothstep(76.0, 85.4, ground_point.x) * (1.0 - smoothstep(-5.1, -0.8, ground_point.y))
 	var period_idx := dialogue.period if dialogue != null else 1
-	var sun_scale: float = [1.05, 1.00, 0.72, 0.34][period_idx]
-	var sun_tint: Color = [Color("#f7f1e6"), daylight_color, Color("#dfb48a"), Color("#6f7e99")][period_idx]
-	var amb_scale: float = [1.04, 1.00, 0.84, 0.56][period_idx]
-	var amb_tint: Color = [Color("#dce0e6"), daylight_ambient_color, Color("#bfa99a"), Color("#6d778e")][period_idx]
-	sky_light.light_energy = daylight_energy * sun_scale * lerpf(1.0, 0.82, village_light)
-	sky_light.light_color = sun_tint.lerp(Color("#e5cbb6"), village_light * 0.5)
-	ambient.ambient_light_energy = daylight_ambient_energy * amb_scale * lerpf(1.0, 0.88, village_light)
-	ambient.ambient_light_color = amb_tint.lerp(Color("#bfc6d4"), village_light * 0.5)
+	var sun_scale: float = [0.92, 1.00, 0.56, 0.26][period_idx]
+	var sun_tint: Color = [Color("#cfc0a6"), daylight_color, Color("#d47e49"), Color("#8fa7c8")][period_idx]
+	var sun_shadow_op: float = [1.0, 1.0, 0.88, 0.40][period_idx]
+	var amb_scale: float = [1.04, 1.00, 0.86, 1.05][period_idx]
+	var amb_tint: Color = [Color("#9b9380"), daylight_ambient_color, Color("#6e5f6a"), Color("#5c7292")][period_idx]
+	var sky_scale: float = [0.94, 1.00, 0.58, 0.44][period_idx]
+	var sky_top: Color = [Color("#4b5762"), Color(0.36, 0.35, 0.31), Color("#232b3f"), Color("#1c2838")][period_idx]
+	var sky_hor: Color = [Color("#87806e"), Color(0.56, 0.50, 0.40), Color("#7d5240"), Color("#2e4056")][period_idx]
+	var ground_bot: Color = [Color("#393730"), Color(0.24, 0.22, 0.19), Color("#1e1a1b"), Color("#17202c")][period_idx]
+	var ground_hor: Color = [Color("#6e6756"), Color(0.46, 0.41, 0.33), Color("#463532"), Color("#273547")][period_idx]
+	var fog_tint: Color = [Color("#8c8674"), Color("#877c61"), Color("#544345"), Color("#223145")][period_idx]
+	var fog_energy: float = [0.82, 0.82, 0.66, 0.56][period_idx]
+	var night_glow := _night_glow_at_period()
+	var night_mix: float = [0.0, 0.0, 0.32, 1.0][period_idx]
+	sky_light.light_energy = daylight_energy * sun_scale * (lerpf(1.0, 0.86, village_light) if period_idx == 3 else lerpf(1.0, 0.85, village_light))
+	sky_light.light_color = sun_tint if period_idx == 3 else sun_tint.lerp(Color("#e5cbb6"), village_light * 0.45)
+	sky_light.shadow_opacity = sun_shadow_op
+	ambient.ambient_light_energy = daylight_ambient_energy * amb_scale * (lerpf(1.0, 0.84, village_light) if period_idx == 3 else lerpf(1.0, 0.88, village_light))
+	ambient.ambient_light_color = amb_tint if period_idx == 3 else amb_tint.lerp(Color("#bfc6d4"), village_light * 0.40)
+	ambient.background_energy_multiplier = sky_scale
+	sky_mat.sky_top_color = sky_top
+	sky_mat.sky_horizon_color = sky_hor
+	sky_mat.ground_bottom_color = ground_bot
+	sky_mat.ground_horizon_color = ground_hor
+	ambient.fog_light_color = fog_tint
+	ambient.fog_light_energy = fog_energy
+	ambient.glow_intensity = [0.45, 0.45, 0.56, 0.68][period_idx]
+	ambient.glow_bloom = [0.18, 0.18, 0.22, 0.26][period_idx]
+	if post_grade != null:
+		post_grade.set_shader_parameter("night_mix", night_mix)
+	for zone in [buildings, street, district, wenming, west_district]:
+		zone.set_night_lighting(night_glow)
+		zone.update_storefront_signs(dialogue.hour_of_day(), night_glow)
+	buildings.update_shop_schedules(dialogue.hour_of_day(), night_glow, clerks_by_name, active_talker)
+	wenming.update_schedules(dialogue.hour_of_day(), 0.0, clerks_by_name, active_talker, true, night_glow)
+
+
+func _night_glow_at_period() -> float:
+	var period_idx := dialogue.period if dialogue != null else 1
+	return [0.0, 0.0, 0.58, 1.0][period_idx]

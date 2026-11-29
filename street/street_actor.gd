@@ -52,6 +52,9 @@ var elbows: Array[Node3D] = []
 var trouser_skins: Array[Skeleton3D] = []
 var sleeve_skins: Array[Skeleton3D] = []
 var phase := 0.0
+var idle_time := 0.0
+var idle_phase := 0.0
+var turn_lean := 0.0
 var stride_weight := 0.0
 var run_weight := 0.0
 var gait_speed := 0.0
@@ -78,6 +81,7 @@ func _palette() -> Dictionary:
 
 
 func _ready() -> void:
+	idle_phase = fposmod(absf(float(name.hash())) * 0.00137, TAU)
 	if contour == null:
 		contour = ShaderMaterial.new()
 		contour.shader = CharacterInk
@@ -167,7 +171,7 @@ func _sync_avatar(hands: Avatar.Hands = Avatar.Hands.RELAXED, use_arm_angles: bo
 	if avatar != null:
 		var arm_blend := 1.0 if use_arm_angles else stride_weight
 		avatar.follow(body, head, feet, elbows, ANKLE_HEIGHT, FOREARM, body.position.y < 0.69,
-			hands, arm_blend, run_weight * stride_weight, torso_euler)
+			hands, arm_blend, run_weight * stride_weight * 0.82, torso_euler)
 
 
 func set_ride_mode(mode: RideMode, bike_style: String = "default") -> void:
@@ -199,6 +203,7 @@ func reset_pose() -> void:
 
 
 func animate(direction: Vector2, speed: float, delta: float) -> void:
+	idle_time += delta
 	if ride_mode != RideMode.FOOT:
 		gait_speed = move_toward(gait_speed, speed, delta * 30.0)
 		var steer_target := 0.0
@@ -214,10 +219,14 @@ func animate(direction: Vector2, speed: float, delta: float) -> void:
 	gait_speed = move_toward(gait_speed, speed, delta * 25.0)
 	stride_weight = move_toward(stride_weight, smoothstep(0.05, 1.07, speed), delta * 8.5)
 	run_weight = move_toward(run_weight, smoothstep(2.72, 5.30, gait_speed), delta * 8.5)
+	var bank_target := 0.0
 	if speed > 0.07:
 		var heading := atan2(direction.x, direction.y)
+		var delta_yaw := angle_difference(rotation.y, heading)
+		bank_target = clampf(delta_yaw * lerpf(0.28, 0.55, run_weight), -0.15, 0.15)
 		var turn_rate := lerpf(11.0, 18.0, run_weight)
 		rotation.y = lerp_angle(rotation.y, heading, 1.0 - exp(-delta * turn_rate))
+	turn_lean = lerpf(turn_lean, bank_target, 1.0 - exp(-delta * 9.0))
 	if gait_speed > 0.07:
 		phase = fposmod(phase + delta * _cadence(), 1.0)
 	_pose()
@@ -317,37 +326,49 @@ func _aim_arm_to_grip(i: int, side: float, grip_in_actor: Vector3) -> void:
 
 
 func _cadence() -> float:
-	# Cycles per second (two steps per cycle). Scale stride length to ground speed.
-	var walking := 0.70 + minf(gait_speed / scale.z, 2.22) * 0.265
-	return lerpf(walking, RUN_CADENCE, run_weight)
+	# Cycles per second (two steps per cycle). Casual street walk & light jogging cadence.
+	var walking := 0.72 + minf(gait_speed / scale.z, 2.22) * 0.33
+	return lerpf(walking, 1.95, run_weight)
 
 
 func _stance_fraction() -> float:
-	var walking := lerpf(WALK_CONTACT, 0.545, smoothstep(1.15, 2.22, gait_speed))
-	return lerpf(walking, RUN_CONTACT, run_weight)
+	var walking := lerpf(WALK_CONTACT, 0.555, smoothstep(1.15, 2.22, gait_speed))
+	return lerpf(walking, 0.295, run_weight)
 
 
 func _pose() -> void:
 	var stride_angle := phase * TAU
 	var footfall := fposmod(2.0 * phase, 1.0)
-	var walk_hip := 0.904 - 0.023 * cos((footfall - 0.06) * TAU)
-	var hip_y := lerpf(HIP_HEIGHT, lerpf(walk_hip, _running_hip_height(footfall), run_weight), stride_weight)
-	# Transfer weight toward the planted leg as the other foot passes it.
-	var sway := -sin(stride_angle) * stride_weight
-	var shift_x := sway * lerpf(0.024, 0.014, run_weight)
-	var shift_z := stride_weight * lerpf(0.008, 0.025, run_weight)
+	var breath := sin(idle_time * 1.85 + idle_phase)
+	var sway := sin(idle_time * 0.58 + idle_phase) * 0.68 + sin(idle_time * 0.34 + idle_phase * 1.4) * 0.32
+	var glance := sin(idle_time * 0.42 + idle_phase * 2.1)
+	var idle_mix := 1.0 - stride_weight
+
+	var idle_hip_y := HIP_HEIGHT - 0.008 + breath * 0.0018
+	var walk_hip := 0.908 - 0.022 * cos((footfall - 0.06) * TAU)
+	var run_hip := 0.892 - 0.034 * cos((footfall - 0.26) * TAU)
+	var hip_y := lerpf(idle_hip_y, lerpf(walk_hip, run_hip, run_weight), stride_weight)
+
+	# Runners stay aligned over the centerline (vertical bounce, minimal side waddle);
+	# walking transfers subtle weight laterally over the wider stance.
+	var stride_sway := -sin(stride_angle) * stride_weight
+	var idle_shift_x := (0.016 + sway * 0.014) * idle_mix
+	var shift_x := idle_shift_x + stride_sway * lerpf(0.020, 0.008, run_weight)
+	var shift_z := stride_weight * lerpf(0.014, 0.038, run_weight)
 	var shift := Vector3(shift_x, 0.0, shift_z)
-	var walk_lean := 0.035
-	body.rotation = Vector3(
-		stride_weight * lerpf(walk_lean * 0.45, 0.066 + sin(footfall * TAU) * 0.012, run_weight),
-		cos(stride_angle) * stride_weight * lerpf(0.074, 0.095, run_weight),
-		sway * lerpf(0.040, 0.024, run_weight) - 0.010 * (1.0 - stride_weight)
+
+	var idle_hip_rot := Vector3(-0.010, 0.032 + sway * 0.018, -0.020 + sway * 0.015)
+	var move_hip_rot := Vector3(
+		lerpf(0.025, 0.055 + sin(footfall * TAU) * 0.014, run_weight),
+		cos(stride_angle) * lerpf(0.070, 0.085, run_weight),
+		stride_sway * lerpf(0.032, 0.022, run_weight) - turn_lean * 0.40
 	)
+	body.rotation = idle_hip_rot.lerp(move_hip_rot, stride_weight)
+
 	var stance := _stance_fraction()
-	# The contact translation and phase rate must cancel the actor's movement.
 	var span := gait_speed * stance / (_cadence() * scale.z)
 	var pelvis_half_width := 0.101 if young_woman else 0.094
-	var step_half_width := 0.074 if young_woman else 0.089
+	var step_half_width := (0.074 if young_woman else 0.087) * lerpf(1.0, 0.68, run_weight)
 	var ankle_targets: Array[Vector3] = []
 	var hips_on_ground: Array[Vector3] = []
 	var foot_pitches: Array[float] = []
@@ -360,7 +381,8 @@ func _pose() -> void:
 		var leg_phase := fposmod(phase + 0.5 * i, 1.0)
 		var step := _footfall(leg_phase, stance, span)
 		var pitch := step.z * stride_weight
-		var toe_out := side * lerpf(0.088, 0.045, stride_weight)
+		var toe_out := side * lerpf(0.112, 0.048, stride_weight)
+		var idle_foot_z := (0.045 if i == 0 else -0.022) * idle_mix
 		var ankle_height := ANKLE_HEIGHT
 		var toe_reach := TOE_REACH * shoe_length_scale
 		var hip := shift + body.basis * Vector3(side * pelvis_half_width, 0.0, 0.0)
@@ -374,23 +396,19 @@ func _pose() -> void:
 			if avatar.toe_ids[i] >= 0:
 				toe_reach = avatar.rest[avatar.toe_ids[i]].origin.z - bind_ankle.z
 		var contact_edge := toe_reach if pitch >= 0.0 else -HEEL_REACH * shoe_length_scale
-		# Pivot about the heel at touchdown, then about the ball of the foot at push-off.
 		var elevation := ANKLE_HEIGHT + ankle_height * (cos(pitch) - 1.0) + contact_edge * sin(pitch) + step.y * stride_weight
 		var roll_offset := ankle_height * sin(pitch) + contact_edge * (1.0 - cos(pitch))
-		var ankle := Vector3(side * step_half_width, elevation, ankle_z + step.x)
+		var ankle := Vector3(side * step_half_width, elevation, ankle_z + step.x * stride_weight + idle_foot_z)
 		ankle += (Basis(Vector3.UP, toe_out) * Vector3.BACK) * roll_offset
 		var reachable_y := _reachable_hip_height(ankle - hip, reach)
 		if avatar != null:
-			# The visible thigh starts at a different offset on each imported skeleton.
 			var leg := avatar.legs[i]
 			var pelvis := avatar.rest[avatar.hips_id].origin
 			var hip_offset := pelvis - Vector3.UP * HIP_HEIGHT + body.basis * (avatar.rest[leg.upper].origin - pelvis)
 			var separation := ankle + Vector3.UP * (ankle_height - ANKLE_HEIGHT) - hip_offset - shift
 			reachable_y = minf(reachable_y, _reachable_hip_height(separation, leg.top_length + leg.lower_length - 0.004))
-		# Only load the pelvis on the stance foot. Ease its reach limit in just
-		# before contact and release it as the swinging knee begins to fold.
-		var support := 1.0 - smoothstep(stance, stance + 0.06, leg_phase)
-		support += smoothstep(0.91, 1.0, leg_phase)
+		var support := 1.0 - smoothstep(stance, stance + 0.07, leg_phase)
+		support += smoothstep(0.90, 1.0, leg_phase)
 		height_limit = minf(height_limit, lerpf(hip_y, reachable_y, support))
 		ankle_targets.append(ankle)
 		hips_on_ground.append(hip)
@@ -400,42 +418,53 @@ func _pose() -> void:
 	hip_y = lerpf(hip_y, height_limit, stride_weight)
 	body.position = Vector3(shift_x, hip_y, shift_z)
 	if avatar != null:
-		torso_euler = Vector3(
-			stride_weight * lerpf(walk_lean * 1.15, 0.160 + sin(footfall * TAU) * 0.012, run_weight),
-			-cos(stride_angle) * stride_weight * lerpf(0.098, 0.210, run_weight),
-			-sway * lerpf(0.026, 0.028, run_weight)
+		var idle_torso := Vector3(0.022 + breath * 0.016, -sway * 0.022, -sway * 0.014)
+		var move_torso := Vector3(
+			lerpf(0.045, 0.125 + sin(footfall * TAU - 0.30) * 0.018, run_weight),
+			-cos(stride_angle) * lerpf(0.130, 0.215, run_weight),
+			-stride_sway * lerpf(0.024, 0.018, run_weight) + turn_lean * 0.58
 		)
-		head.rotation.x = -stride_weight * lerpf(walk_lean * 1.25, 0.185, run_weight)
-		head.rotation.y = cos(stride_angle) * stride_weight * lerpf(0.032, 0.068, run_weight)
-		head.rotation.z = -body.rotation.z * 0.35
+		torso_euler = idle_torso.lerp(move_torso, stride_weight)
+		head.rotation = Vector3(
+			lerpf(0.020 - breath * 0.012, -(move_hip_rot.x + move_torso.x * 0.84), stride_weight),
+			lerpf(glance * 0.085, cos(stride_angle) * lerpf(0.045, 0.115, run_weight) + turn_lean * 0.85, stride_weight),
+			lerpf(-idle_hip_rot.z * 0.45, -body.rotation.z * 0.50, stride_weight)
+		)
 	else:
 		torso_euler = Vector3.ZERO
-		head.rotation.x = -stride_weight * lerpf(walk_lean * 0.72, 0.137, run_weight)
-		head.rotation.y = -body.rotation.y * 0.74
+		head.rotation.x = -stride_weight * lerpf(0.030, 0.100, run_weight)
+		head.rotation.y = lerpf(glance * 0.07, -body.rotation.y * 0.74, stride_weight)
 		head.rotation.z = -body.rotation.z * 0.50
 
 	if backpack_root != null and avatar != null:
-		backpack_root.rotation = torso_euler * 0.62
-		backpack_root.position = Vector3(0, 0.035, -0.018 + clampf(torso_euler.x, 0.0, 0.25) * 0.16)
+		var pack_lag := sin((footfall - 0.25) * TAU)
+		backpack_root.rotation = Vector3(
+			torso_euler.x * 0.85 + pack_lag * 0.032 * run_weight * stride_weight,
+			torso_euler.y * 0.85,
+			torso_euler.z * 0.65
+		)
+		backpack_root.position = Vector3(0, 0.035 + pack_lag * 0.020 * stride_weight,
+			-0.018 + clampf(torso_euler.x, 0.0, 0.28) * 0.17)
 
 	var inv_body := body.basis.transposed()
 	var chest_turn := Basis.from_euler(torso_euler)
-	var walk_arc := lerpf(0.22, 0.42, smoothstep(0.7, 2.22, gait_speed))
+	var walk_arc := lerpf(0.22, 0.36, smoothstep(0.7, 2.22, gait_speed))
 	for i in range(2):
 		var side := float(i * 2 - 1)
 		hips[i].position = hips_on_ground[i] + Vector3.UP * hip_y
 		_bend_leg(i, ankle_targets[i] - hips[i].position, foot_pitches[i], foot_headings[i])
-		# Drive the opposite arm from heel contact. Let the forearm trail the shoulder.
 		var arm_phase := stride_angle + PI * i
 		var swing := cos(arm_phase)
-		var upper_pitch := lerpf(walk_arc * swing, 0.10 + 0.62 * swing, run_weight)
-		var elbow_flex := lerpf(0.23 - 0.09 * cos(arm_phase - 0.42),
-			1.39 - 0.17 * cos(arm_phase - 0.42), run_weight)
-		var arm_roll := side * lerpf(0.11, 0.15, run_weight)
-		var moving_upper := chest_turn * Basis.from_euler(Vector3(upper_pitch, 0.0, arm_roll))
+		var arm_breath := sin(idle_time * 1.85 + idle_phase + float(i) * 0.25)
+		var upper_pitch := lerpf(walk_arc * swing, 0.08 + 0.36 * swing, run_weight)
+		var elbow_flex := lerpf(0.24 - 0.14 * cos(arm_phase - 0.45),
+			1.36 - 0.48 * cos(arm_phase - 0.55), run_weight)
+		var arm_yaw := -side * lerpf(0.03, 0.11 - 0.04 * clampf(-swing, 0.0, 1.0), run_weight)
+		var arm_roll := side * lerpf(0.115, 0.108 + 0.022 * maxf(swing, 0.0), run_weight)
+		var moving_upper := chest_turn * Basis.from_euler(Vector3(upper_pitch, arm_yaw, arm_roll))
 		var moving_lower := moving_upper * Basis(Vector3.RIGHT, -elbow_flex)
-		var idle_upper := Basis(Quaternion(Vector3.DOWN, (inv_body * Vector3(side * 0.21, -0.976, -side * 0.02)).normalized()))
-		var idle_lower := Basis(Quaternion(Vector3.DOWN, (inv_body * Vector3(-side * 0.02, -0.988, 0.15)).normalized()))
+		var idle_upper := Basis(Quaternion(Vector3.DOWN, (inv_body * Vector3(side * (0.145 + arm_breath * 0.010), -0.985, -side * 0.03 + arm_breath * 0.012)).normalized()))
+		var idle_lower := Basis(Quaternion(Vector3.DOWN, (inv_body * Vector3(-side * 0.01, -0.982, 0.17 + arm_breath * 0.02)).normalized()))
 		shoulders[i].basis = idle_upper.slerp(moving_upper, stride_weight)
 		elbows[i].basis = shoulders[i].basis.transposed() * idle_lower.slerp(moving_lower, stride_weight)
 		if i < trouser_skins.size():
@@ -443,113 +472,6 @@ func _pose() -> void:
 		if i < sleeve_skins.size():
 			sleeve_skins[i].set_bone_pose_rotation(1, elbows[i].quaternion)
 	_sync_avatar()
-
-
-func _library_cadence() -> float:
-	var walk := clampf(gait_speed / 1.38, 0.64, 1.64)
-	var sprint := clampf(gait_speed / 2.92, 1.35, 2.12)
-	return lerpf(walk, sprint, run_weight)
-
-
-func _pose_from_library() -> void:
-	var walk := Locomotion.get_animation(&"walk")
-	var sprint := Locomotion.get_animation(&"sprint")
-	var walk_pelvis := walk.position_track_interpolate(MotionTrack.PELVIS, phase)
-	var sprint_pelvis := sprint.position_track_interpolate(MotionTrack.PELVIS, phase)
-	var pelvis := walk_pelvis.lerp(sprint_pelvis, run_weight)
-	var walk_height := 0.921 + (walk_pelvis.y - 0.886) * 0.45
-	var sprint_height := 0.881 + (sprint_pelvis.y - 0.86) * 0.36
-	var hip_y := lerpf(HIP_HEIGHT, lerpf(walk_height, sprint_height, run_weight), stride_weight)
-	var footfall := fposmod(phase * 2.0, 1.0)
-	var weight_transfer := 1.0 - smoothstep(0.02, 0.34, minf(footfall, 1.0 - footfall))
-	var shift_z := (lerpf(0.047 + 0.05 * weight_transfer, 0.032, run_weight) + pelvis.z * 0.25) * stride_weight
-	var shift_x := clampf(pelvis.x * 0.55, -0.022, 0.022) * stride_weight
-	var cadence := _library_cadence()
-	var distance := gait_speed / (cadence * scale.z)
-	var pelvis_half_width := 0.101 if young_woman else 0.094
-	var step_half_width := 0.074 if young_woman else 0.089
-	var ankle_targets: Array[Vector3] = []
-	var hip_bases: Array[Vector3] = []
-	var pitches: Array[float] = []
-	var headings: Array[float] = []
-	for i in range(2):
-		var side := float(i * 2 - 1)
-		var leg_phase := fposmod(phase + 0.5 * i, 1.0)
-		var walk_foot := _library_foot(walk, leg_phase, distance, 0.37, 0.105, Vector2(0.48, 1.22))
-		var sprint_foot := _library_foot(sprint, leg_phase, distance, 0.54, 0.139, Vector2(0.73, 0.73))
-		var foot := walk_foot.lerp(sprint_foot, run_weight) * stride_weight
-		var toe_out := side * lerpf(0.105, 0.052, stride_weight)
-		var contact_edge := (TOE_REACH if foot.w >= 0.0 else -HEEL_REACH) * shoe_length_scale
-		var elevation := ANKLE_HEIGHT * cos(foot.w) + contact_edge * sin(foot.w) + foot.y
-		var roll_offset := ANKLE_HEIGHT * sin(foot.w) + contact_edge * (1.0 - cos(foot.w))
-		var ankle := Vector3(side * (step_half_width + foot.x), elevation, foot.z)
-		ankle += (Basis(Vector3.UP, toe_out) * Vector3.BACK) * roll_offset
-		var hip := Vector3(side * pelvis_half_width + shift_x, 0.0, shift_z)
-		var separation := Vector2(ankle.x - hip.x, ankle.z - hip.z)
-		var reach := THIGH + SHIN - 0.006
-		var reachable_y := elevation + sqrt(maxf(0.001, reach * reach - separation.length_squared()))
-		hip_y = minf(hip_y, reachable_y)
-		ankle_targets.append(ankle)
-		hip_bases.append(hip)
-		pitches.append(foot.w)
-		headings.append(toe_out)
-
-	body.position = Vector3(shift_x, hip_y, shift_z)
-	var walk_chest := walk.rotation_track_interpolate(MotionTrack.CHEST, phase).get_euler()
-	var sprint_chest := sprint.rotation_track_interpolate(MotionTrack.CHEST, phase).get_euler()
-	walk_chest *= Vector3(0.13, 0.55, 0.45)
-	sprint_chest *= Vector3(0.24, 0.50, 0.40)
-	body.rotation = Vector3(0.0, 0.0, -0.012).lerp(walk_chest.lerp(sprint_chest, run_weight), stride_weight)
-	head.rotation = -body.rotation * Vector3(0.65, 0.74, 0.50)
-	for i in range(2):
-		hips[i].position = hip_bases[i] + Vector3.UP * hip_y
-		_bend_leg(i, ankle_targets[i] - hips[i].position, pitches[i], headings[i])
-		_match_library_arm(i, walk, sprint)
-	_sync_avatar()
-
-
-# X is lateral drift, Y clearance, Z forward reach and W shoe pitch.
-func _library_foot(clip: Animation, leg_phase: float, distance: float, front_share: float,
-		lift_limit: float, pitch_scale: Vector2) -> Vector4:
-	var stance: float = clip.get_meta(&"foot_contact")
-	var authored := clip.position_track_interpolate(MotionTrack.FOOT, leg_phase)
-	var pitch := clip.position_track_interpolate(MotionTrack.FOOT_PITCH, leg_phase).x
-	pitch *= pitch_scale.x if pitch < 0.0 else pitch_scale.y
-	pitch = minf(pitch, 0.94)
-	var span := distance * stance
-	var landing := span * front_share
-	var release := landing - span
-	# Cancel speed on contact. Keep the authored timing and curve once the foot lifts.
-	if leg_phase <= stance:
-		return Vector4(0.0, 0.0, lerpf(landing, release, leg_phase / stance), pitch)
-	var swing := (leg_phase - stance) / (1.0 - stance)
-	var authored_release := clip.position_track_interpolate(MotionTrack.FOOT, stance).z
-	var authored_landing := clip.position_track_interpolate(MotionTrack.FOOT, 0.0).z
-	var source_span := maxf(authored_landing - authored_release, 0.1)
-	var follow_source := (authored.z - lerpf(authored_release, authored_landing, swing)) * clampf(span / source_span, 0.25, 1.2)
-	var forward := lerpf(release, landing, swing) + clampf(follow_source, -0.17, 0.20)
-	var drift := clampf(-authored.x - 0.089, -0.04, 0.04) * sin(swing * PI) * 0.50
-	return Vector4(drift, clampf(authored.y, 0.0, lift_limit), forward, pitch)
-
-
-func _match_library_arm(index: int, walk: Animation, sprint: Animation) -> void:
-	var track := MotionTrack.RIGHT_UPPER + index * 2
-	var side := float(index * 2 - 1)
-	var neutral_upper := Basis.from_euler(Vector3(-side * 0.044, side * 0.09, side * 0.100))
-	var neutral_lower := neutral_upper * Basis(Vector3.RIGHT, -0.20)
-	var walk_upper := walk.position_track_interpolate(track, phase) * Vector3(0.72, 1.0, 0.82) - Vector3.BACK * 0.10
-	var walk_lower := walk.position_track_interpolate(track + 1, phase) - Vector3.BACK * 0.34
-	var sprint_upper := sprint.position_track_interpolate(track, phase) * Vector3(0.60, 1.0, 1.0)
-	var sprint_lower := sprint.position_track_interpolate(track + 1, phase) * Vector3(0.75, 1.0, 1.0)
-	var upper := walk_upper.lerp(sprint_upper, run_weight)
-	var lower := walk_lower.lerp(sprint_lower, run_weight)
-	var arm_weight := stride_weight * lerpf(0.84, 0.90, run_weight)
-	var upper_ray := (-neutral_upper.y).slerp(upper.normalized(), arm_weight)
-	var lower_ray := (-neutral_lower.y).slerp(lower.normalized(), arm_weight)
-	var upper_basis := Basis(Quaternion(-neutral_upper.y, upper_ray)) * neutral_upper
-	var lower_basis := Basis(Quaternion(-neutral_lower.y, lower_ray)) * neutral_lower
-	shoulders[index].basis = upper_basis
-	elbows[index].basis = upper_basis.transposed() * lower_basis
 
 
 func _running_hip_height(footfall: float) -> float:
@@ -564,30 +486,28 @@ func _reachable_hip_height(ankle_from_hip: Vector3, reach: float) -> float:
 
 # The result stores forward reach, clearance above the ground, and shoe pitch.
 func _footfall(leg_phase: float, stance: float, distance: float) -> Vector3:
-	var landing := distance * lerpf(0.415, 0.44, run_weight)
+	var landing := distance * lerpf(0.415, 0.38, run_weight)
 	var release := landing - distance
-	var heel := lerpf(-0.25, -0.09, run_weight)
-	var push := lerpf(0.64, 0.90, run_weight)
+	var heel := lerpf(-0.25, -0.16, run_weight)
+	var push := lerpf(0.64, 0.68, run_weight)
 	if leg_phase <= stance:
 		var contact := leg_phase / stance
-		var pitch := heel * (1.0 - smoothstep(0.0, 0.20, contact))
-		pitch += push * smoothstep(0.48, 1.0, contact)
+		var pitch := heel * (1.0 - smoothstep(0.0, 0.22, contact))
+		pitch += push * smoothstep(0.50, 1.0, contact)
 		return Vector3(lerpf(landing, release, contact), 0.0, pitch)
 
 	var swing := (leg_phase - stance) / (1.0 - stance)
-	# The foot continues back briefly after toe-off and retracts before landing.
-	# Match ground velocity at both contacts without overextending the swing leg.
+	# Match ground velocity at both contacts with relaxed casual jogging clearance (low knee lift).
 	var swing_distance := distance * (1.0 - stance) / stance
 	var brake := maxf(0.0, 1.0 - swing / 0.30)
 	var retract := maxf(0.0, 1.0 - (1.0 - swing) / 0.30)
 	var forward := lerpf(release, landing, smoothstep(0.0, 1.0, swing))
 	forward += swing_distance * ((1.0 - swing) * retract * retract - swing * brake * brake)
-	# Recover the running heel behind the hips, then lower it as the thigh comes forward.
-	var peak := lerpf(0.32, 0.24, run_weight)
-	var descent := 1.0 - smoothstep(peak, 1.0, swing)
-	var lift := smoothstep(0.0, peak, swing) * descent * lerpf(1.0, descent, 0.65 * run_weight)
-	var pitch := lerpf(push, heel, smoothstep(0.12, 0.82, swing))
-	return Vector3(forward, lift * lerpf(0.075, 0.22, run_weight), pitch)
+	var walk_lift := smoothstep(0.0, 0.32, swing) * (1.0 - smoothstep(0.32, 1.0, swing))
+	var jog_lift := smoothstep(0.0, 0.28, swing) * (1.0 - smoothstep(0.34, 1.0, swing))
+	var clearance := lerpf(walk_lift * 0.075, jog_lift * 0.135, run_weight)
+	var pitch := lerpf(push, heel, smoothstep(0.16, 0.84, swing))
+	return Vector3(forward, clearance, pitch)
 
 
 func _bend_leg(index: int, ankle: Vector3, pitch: float, toe_out: float) -> void:

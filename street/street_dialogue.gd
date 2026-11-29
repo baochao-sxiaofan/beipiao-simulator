@@ -648,6 +648,9 @@ func _fade_transition(caption: String, next_step: Callable, picture: Texture2D =
 # ---------------------------------------------------------------------------
 
 func _enter_npc_dialogue() -> void:
+	if not is_profile_open(person):
+		_generic_greeting()
+		return
 	var npc_id := String(person.get("id", ""))
 	match npc_id:
 		"yang_ziwen":
