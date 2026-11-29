@@ -537,6 +537,7 @@ func _bay_corner_ebike_showroom(x_end: float, front: float) -> void:
 	_classic_scooter(Vector3(-84.65, 0.19, -6.85 + dz), deg_to_rad(-118.0), Color("#8e9496"))
 
 	# Curved Slate-Blue Fascia ("捷达电动自行车专卖") + Curved Floor-to-Ceiling Glass Curtain Wall
+	var fascia := storefront_sign_material("WdEbikeSignFace", wd.ebike_fascia, Vector2(9.0, 21.0))
 	var f_segs := 24
 	for i in range(f_segs):
 		var phi := (float(i) + 0.5) * (PI * 0.5) / float(f_segs)
@@ -544,13 +545,13 @@ func _bay_corner_ebike_showroom(x_end: float, front: float) -> void:
 		var r_f := R_CORNER + 0.08
 		var chord := (PI * 0.5 * (R_CORNER + 0.12)) / float(f_segs) + 0.03
 		block(Vector3(CORNER_CX - cos(phi) * r_f, 3.50, CORNER_CZ + sin(phi) * r_f),
-			Vector3(chord, 0.88, 0.16), wd.ebike_fascia, b)
+			Vector3(chord, 0.88, 0.16), fascia, b)
 		block(Vector3(CORNER_CX - cos(phi) * (r_f + 0.07), 3.95, CORNER_CZ + sin(phi) * (r_f + 0.07)),
 			Vector3(chord, 0.04, 0.06), paint.silver, b)
 		block(Vector3(CORNER_CX - cos(phi) * (r_f + 0.07), 3.05, CORNER_CZ + sin(phi) * (r_f + 0.07)),
 			Vector3(chord, 0.04, 0.06), paint.silver, b)
 	# Short flat fascia continuation to x_end (-82.65)
-	block(Vector3((CORNER_CX + x_end) * 0.5, 3.50, front + 0.08), Vector3(x_end - CORNER_CX + 0.06, 0.88, 0.16), wd.ebike_fascia)
+	block(Vector3((CORNER_CX + x_end) * 0.5, 3.50, front + 0.08), Vector3(x_end - CORNER_CX + 0.06, 0.88, 0.16), fascia)
 
 	# Curved Sign Characters placed tangent along the corner arc
 	var sign_chars := ["捷", "达", "电", "动", "自", "行", "车", "专", "卖"]
@@ -558,8 +559,8 @@ func _bay_corner_ebike_showroom(x_end: float, front: float) -> void:
 		var phi_c := deg_to_rad(lerpf(23.0, 86.0, float(ci) / float(sign_chars.size() - 1)))
 		var r_txt := R_CORNER + 0.175
 		var ch: String = sign_chars[ci]
-		text_front(ch, Vector3(CORNER_CX - cos(phi_c) * r_txt, 3.50, CORNER_CZ + sin(phi_c) * r_txt),
-			0.44, Color("#f5f1e8"), phi_c - PI * 0.5, bold_font)
+		lightbox_lettering(fascia, text_front(ch, Vector3(CORNER_CX - cos(phi_c) * r_txt, 3.50, CORNER_CZ + sin(phi_c) * r_txt),
+			0.44, Color("#f5f1e8"), phi_c - PI * 0.5, bold_font))
 
 	# 8-Bay Curved Clear Glass Curtain Wall — bays 3 & 4 are WIDE OPEN folded glass doors!
 	var g_bays := 8
@@ -665,13 +666,14 @@ func _bay_feixun_repair(x0: float, x1: float, front: float) -> void:
 	var sign_depth := 0.34
 	var sign_z := front + sign_depth * 0.5 + 0.02
 	var sign_face := front + sign_depth + 0.02
-	block(Vector3(mid, 3.50, sign_z), Vector3(w - 0.02, 0.90, sign_depth), wd.repair_blue)
+	var fascia := storefront_sign_material("WdRepairSignFace", wd.repair_blue, Vector2(9.0, 21.0))
+	block(Vector3(mid, 3.50, sign_z), Vector3(w - 0.02, 0.90, sign_depth), fascia)
 	block(Vector3(mid, 3.96, sign_z + 0.02), Vector3(w + 0.02, 0.045, sign_depth + 0.04), paint.silver)
 	block(Vector3(mid, 3.04, sign_z + 0.02), Vector3(w + 0.02, 0.045, sign_depth + 0.04), paint.silver)
 	for side_s: float in [-1.0, 1.0]:
 		block(Vector3(mid + side_s * (w * 0.5), 3.50, sign_z + 0.02), Vector3(0.04, 0.94, sign_depth + 0.04), paint.silver)
-	text_front("飞 讯", Vector3(mid, 3.67, sign_face + 0.015), 0.32, Color("#f5f2ea"), 0.0, bold_font)
-	text_front("手机电脑维修", Vector3(mid, 3.30, sign_face + 0.015), 0.25, Color("#eef0f4"), 0.0, bold_font)
+	lightbox_lettering(fascia, text_front("飞 讯", Vector3(mid, 3.67, sign_face + 0.015), 0.32, Color("#f5f2ea"), 0.0, bold_font))
+	lightbox_lettering(fascia, text_front("手机电脑维修", Vector3(mid, 3.30, sign_face + 0.015), 0.25, Color("#eef0f4"), 0.0, bold_font))
 
 	# Hollow Lit Repair Workshop Interior
 	span(x0, x1, 0.15, 0.19, rear_z, front + 0.06, wd.showroom_floor)

@@ -30,7 +30,7 @@ var mesh_batches: Dictionary = {}
 var night_lamps: Array[Dictionary] = []
 var night_bulb_keys: Dictionary = {}
 var night_glow_materials: Array[Dictionary] = []
-var storefront_signs: Array[Dictionary] = []
+var storefront_signs: Dictionary[ShaderMaterial, Dictionary] = {}
 
 
 func update_cutaway(eye: Vector3, target: Vector3) -> bool:
@@ -587,25 +587,34 @@ func register_night_glow(key: String, day_glow: float, night_glow: float) -> voi
 
 func register_storefront_sign(mat: ShaderMaterial, hours: Vector2, night_glow: float, day_glow: float = 0.22) -> void:
 	mat.set_shader_parameter("glow", 0.0)
-	storefront_signs.append({"material": mat, "hours": hours, "day": day_glow, "night": night_glow, "glow": 0.0})
+	storefront_signs[mat] = {"hours": hours, "day": day_glow, "night": night_glow, "glow": 0.0, "labels": [] as Array[Label3D]}
 
 
-func storefront_lightbox(key: String, base: String, hours: Vector2, brightness: float = 0.90) -> String:
+func storefront_sign_material(key: String, base: String, hours: Vector2, brightness: float = 0.90) -> String:
 	var mat := (materials[base] as ShaderMaterial).duplicate() as ShaderMaterial
 	materials[key] = mat
 	register_storefront_sign(mat, hours, brightness)
 	return key
 
 
+func lightbox_lettering(key: String, label: Label3D) -> void:
+	(storefront_signs[materials[key]].labels as Array[Label3D]).append(label)
+
+
 func update_storefront_signs(hour: float, night_amount: float) -> void:
 	var time := fposmod(hour, 24.0)
-	for sign in storefront_signs:
+	for mat in storefront_signs:
+		var sign := storefront_signs[mat]
 		var hours: Vector2 = sign.hours
-		var is_open := time >= hours.x and time < hours.y if hours.x < hours.y else time >= hours.x or time < hours.y
+		var is_open := time >= hours.x and time < hours.y
+		if hours.y < hours.x:
+			is_open = time >= hours.x or time < hours.y
 		var glow := lerpf(sign.day, sign.night, night_amount) if is_open else 0.0
 		if glow != sign.glow:
 			sign.glow = glow
-			(sign.material as ShaderMaterial).set_shader_parameter("glow", glow)
+			mat.set_shader_parameter("glow", glow)
+			for label: Label3D in sign.labels:
+				label.shaded = not is_open
 
 
 func _add_night_lamp(at: Vector3, color: Color, energy: float, omni_range: float) -> void:

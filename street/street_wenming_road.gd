@@ -99,7 +99,7 @@ func _ready() -> void:
 		"oppo_seam_green": ink("WmOppoSeamGreen", Color("#086333"), 0, 0.24),
 		"phone_logo_lit": ink("WmPhoneLogoLit", Color("#f8fbff"), 0, 0.10),
 		"phone_led_casing": ink("WmPhoneLedCasing", Color("#17191d"), 0, 0.22),
-		"phone_led_screen": ink("WmPhoneLedScreen", Color("#0a0c10"), 0, 0.28),
+		"phone_led_screen": ink("WmPhoneLedScreen", Color("#263446"), 8, 0.10),
 		"phone_poster_light": ink("WmPhonePosterLight", Color("#e8f1fc"), 0, 0.10),
 		"phone_acp_grey": ink("WmPhoneAcpGrey", Color("#8a9199"), 0, 0.20),
 		"phone_mat_red": ink("WmPhoneMatRed", Color("#9a2b2a"), 12, 0.42),
@@ -486,14 +486,11 @@ func _register_shop(shop_id: String, open_h: float, close_h: float, staff_name: 
 
 func _wm_signboard(shop_id: String, center: Vector3, width: float, height: float, depth: float,
 		trim_key: String, sign_id: String, add_spots: bool = true) -> void:
-	var spot_key := "WmSignSpot_%s_%d" % [sign_id, roundi(center.x * 10.0)]
-	ink(spot_key, Color("#ebd4a6"), 0, 0.10)
-	(materials[spot_key] as ShaderMaterial).set_shader_parameter("glow", 0.0)
-	var sign_key := _textured_signboard(center, width, height, depth, trim_key, sign_id, add_spots, false, spot_key)
-	_register_wm_mat(shop_id, materials[sign_key] as ShaderMaterial, Color.WHITE, Color.WHITE, 0.90, 0.0)
-	_register_wm_mat(shop_id, materials[spot_key] as ShaderMaterial, Color("#ffdfab"), Color("#8d8374"), 0.95, 0.0)
-	for extra: Dictionary in _last_sign_extras:
-		_register_wm_mat(shop_id, materials[String(extra.key)] as ShaderMaterial, extra.lit, extra.dark, float(extra.glow), 0.0)
+	_textured_signboard(center, width, height, depth, trim_key, sign_id, add_spots, _wm_shop_hours(shop_id))
+
+
+func _wm_shop_hours(shop_id: String) -> Vector2:
+	return Vector2(shops[shop_id].open_hour, shops[shop_id].close_hour)
 
 
 func _register_wm_mat(shop_id: String, mat: ShaderMaterial, lit_col: Color, dark_col: Color,
@@ -996,6 +993,27 @@ func _build_hotpot_interior(_x0: float, _x1_f1: float, entry_mid: float) -> void
 		_wm_ceiling_bulb("hotpot", Vector3(cx, 2.58, SHOP_FRONT - 1.55), Vector3(1.10, 0.045, 0.14), Color("#ffdc74"), 1.75)
 
 
+func _mount_hotpot_eave(label: String, center_x: float, y: float, width: float, depth: float,
+		rise: float, lift_height: float, wing: float, supports: Array[float]) -> void:
+	var back_z := SHOP_FRONT - 0.26
+	var left := center_x - width * 0.5
+	var right := center_x + width * 0.5
+	# The rear tiles sit into the solid transom. The front bears on projecting timber brackets.
+	span(left, right, y - 0.16, y + rise - 0.028, back_z - 0.12, SHOP_FRONT + 0.058, wm.hp_timber_warm)
+	var seat_z := back_z + depth * 0.64
+	var seat_y := y + rise * pow(0.36, 1.42) - 0.065
+	span(left + 0.12, right - 0.12, seat_y - 0.11, seat_y - 0.002,
+		seat_z - 0.11, seat_z + 0.015, wm.hotpot_wood)
+	for x in supports:
+		span(x - 0.12, x + 0.12, y - 0.27, seat_y - 0.02, SHOP_FRONT - 0.13, SHOP_FRONT + 0.20, wm.hotpot_wood)
+		span(x - 0.14, x + 0.14, seat_y - 0.12, seat_y + 0.008, SHOP_FRONT + 0.04, seat_z, wm.hp_lacquer_red)
+		bar(Vector3(x, y - 0.16, SHOP_FRONT + 0.14), Vector3(x, seat_y - 0.085, seat_z - 0.055),
+			0.095, wm.hotpot_wood)
+	var roof := primitive(MeshKit.chinese_eave_roof_mesh(width, depth, rise, lift_height, wing),
+		Vector3(center_x, y, back_z), wm.hp_roof_tile)
+	roof.name = label
+
+
 func _shop_hotpot(x0: float, x1_f1: float) -> void:
 	var f1_mid := (x0 + x1_f1) * 0.5
 	var f1_w := x1_f1 - x0 - 0.36
@@ -1040,7 +1058,7 @@ func _shop_hotpot(x0: float, x1_f1: float) -> void:
 	_add_wm_lit_mesh("hotpot", MeshKit.hotpot_moon_gate_rim_mesh(1.24, 1.02, 0.032, 0.08),
 		Vector3(entry_mid, 0.22, SHOP_FRONT - 0.24), paint.bulb, Color("#ffcf68"), Color("#6d5738"), 1.65, 0.12)
 	for side_x: float in [-1.72, 1.72]:
-		block(Vector3(entry_mid + side_x, 1.46, SHOP_FRONT + 0.16), Vector3(0.20, 2.48, 0.22), wm.hotpot_wood)
+		block(Vector3(entry_mid + side_x, 1.56, SHOP_FRONT + 0.16), Vector3(0.20, 2.60, 0.22), wm.hotpot_wood)
 		block(Vector3(entry_mid + side_x, 0.32, SHOP_FRONT + 0.16), Vector3(0.28, 0.22, 0.28), wm.hotpot_stone)
 	var door_l := entry_mid - 0.86
 	var door_r := entry_mid + 0.86
@@ -1066,42 +1084,13 @@ func _shop_hotpot(x0: float, x1_f1: float) -> void:
 			block(Vector3(wx, 0.52, SHOP_FRONT + 0.08), Vector3(0.10, 0.46, 0.05), wm.hotpot_wood)
 		_build_hotpot_lattice_window(bx0, bx1, 0.78, 2.74, SHOP_FRONT + 0.02, SHOP_FRONT - 0.18, 2.26)
 
-	# 1F Multi-Tier Upturned Chinese Flying Eaves ("重檐翘角飞檐") + soffit timber brackets
-	var eave_left_w := 5.60
-	var eave_left := MeshInstance3D.new()
-	eave_left.mesh = MeshKit.chinese_eave_roof_mesh(eave_left_w, 1.04, 0.42, 0.22, 0.12, true)
-	eave_left.position = Vector3(x0 + eave_left_w * 0.5 - 0.34, 2.72, SHOP_FRONT - 0.04)
-	eave_left.material_override = materials[wm.hp_roof_tile]
-	section.add_child(eave_left)
-
-	# Bay 1 Double-Tier Upturned Moon-Gate Pavilion Eave (lower wing + upper projecting canopy!)
-	span(b1_l - 0.08, b1_r + 0.08, 2.74, 3.08, SHOP_FRONT - 0.04, SHOP_FRONT + 0.22, wm.hp_timber_warm)
-	span(b1_l - 0.08, b1_r + 0.08, 2.74, 2.86, SHOP_FRONT + 0.20, SHOP_FRONT + 0.28, wm.hp_lacquer_red)
-	var gate_eave_low := MeshInstance3D.new()
-	gate_eave_low.mesh = MeshKit.chinese_eave_roof_mesh(4.86, 1.18, 0.36, 0.22, 0.11, true)
-	gate_eave_low.position = Vector3(entry_mid, 2.52, SHOP_FRONT + 0.14)
-	gate_eave_low.material_override = materials[wm.hp_roof_tile]
-	section.add_child(gate_eave_low)
-	var gate_eave_hi := MeshInstance3D.new()
-	gate_eave_hi.mesh = MeshKit.chinese_eave_roof_mesh(4.65, 1.10, 0.42, 0.24, 0.12, true)
-	gate_eave_hi.position = Vector3(entry_mid, 2.98, SHOP_FRONT - 0.02)
-	gate_eave_hi.material_override = materials[wm.hp_roof_tile]
-	section.add_child(gate_eave_hi)
-	block(Vector3(entry_mid, 3.42, SHOP_FRONT + 0.08), Vector3(4.56, 0.14, 0.18), wm.hp_lacquer_red)
-
-	var eave_right_w := 10.65
-	var eave_right := MeshInstance3D.new()
-	eave_right.mesh = MeshKit.chinese_eave_roof_mesh(eave_right_w, 1.02, 0.42, 0.22, 0.12, true)
-	eave_right.position = Vector3(x0 + BAY_W * 2.0 + eave_right_w * 0.5 - 0.12, 2.72, SHOP_FRONT - 0.04)
-	eave_right.material_override = materials[wm.hp_roof_tile]
-	section.add_child(eave_right)
-	span(x0 + BAY_W * 2.0 - 0.10, x1_f1 + 0.12, 2.76, 3.04, SHOP_FRONT - 0.06, SHOP_FRONT + 0.20, wm.hp_lacquer_red)
-
-	# Warm glowing under-eave cove tubes washing timber & tiles cleanly at dusk/night
-	var cove_tube := BoxMesh.new()
-	cove_tube.size = Vector3(19.6, 0.045, 0.08)
-	_add_wm_lit_mesh("hotpot", cove_tube, Vector3(f1_mid, 2.66, SHOP_FRONT + 0.34),
-		paint.bulb, Color("#ffd168"), Color("#705936"), 1.55, 0.12, Vector3.ONE, false)
+	# A raised entrance roof sits between the shallower awnings of the dining bays.
+	_mount_hotpot_eave("HotpotWestEave", x0 + 2.52, 2.76, 5.24, 1.07, 0.43, 0.10, 0.06,
+		[x0 + 0.17, x0 + 2.55, x0 + BAY_W - 0.17])
+	_mount_hotpot_eave("HotpotGateEave", entry_mid, 3.02, 5.02, 1.51, 0.54, 0.26, 0.14,
+		[entry_mid - 1.72, entry_mid + 1.72])
+	_mount_hotpot_eave("HotpotEastEave", x0 + BAY_W * 3.0 + 0.05, 2.76, 10.54, 1.07, 0.43, 0.10, 0.06,
+		[_bx(2) + 0.18, _bx(2) + 2.55, _bx(3), _bx(3) + 2.55, x1_f1 - 0.18])
 
 	# Signboard cleanly centered over Bays 2-3 crimson frieze (left hanging blade clears Bay 1 upturned eaves!)
 	_wm_signboard("hotpot", Vector3(f1_mid + 4.30, 3.68, SHOP_FRONT + 0.16), 8.0, 0.92, 0.24,
@@ -1110,10 +1099,10 @@ func _shop_hotpot(x0: float, x1_f1: float) -> void:
 	# 1F Eave Festoons: alternating amber & crimson silk lanterns + triple red door lantern clusters
 	for i in range(15):
 		var lx := lerpf(x0 + 0.35, x1_f1 - 0.45, float(i) / 14.0)
-		var is_gate := absf(lx - entry_mid) < 2.25
-		var ly := 2.38 if is_gate else 2.52
-		var lz := SHOP_FRONT + (1.02 if is_gate else 0.78)
-		_add_hotpot_lantern(Vector3(lx, ly, lz), Vector3(0.95, 0.92, 0.95), i % 3 != 1, ly + 0.28)
+		var is_gate := absf(lx - entry_mid) < 2.50
+		var ly := 2.64 if is_gate else 2.40
+		var lz := SHOP_FRONT + (0.94 if is_gate else 0.61)
+		_add_hotpot_lantern(Vector3(lx, ly, lz), Vector3(0.95, 0.92, 0.95), i % 3 != 1, 3.00 if is_gate else 2.72)
 	for side_dir: float in [-1.0, 1.0]:
 		var cx := entry_mid + side_dir * 2.48
 		for ti in range(3):
@@ -1187,20 +1176,13 @@ func _shop_hotpot_upper_bays(start_bay: int, bay_count: int) -> void:
 			_add_hotpot_lantern(Vector3(lerpf(t_x0 + 1.25, t_x1 - 0.35, float(ti) / 2.0), ROOF_TOP + 1.12, SHOP_FRONT + 0.58),
 				Vector3(0.95, 1.05, 0.95), true)
 
-		# Continuous 2F Chinese Upturned Flying-Eave Roof across Bays 0..3 + festooned amber lanterns
-		var r2_w := _bx(4) - _bx(0) + 0.48
-		var r2 := MeshInstance3D.new()
-		r2.mesh = MeshKit.chinese_eave_roof_mesh(r2_w, 1.38, 0.54, 0.28, 0.14, true)
-		r2.position = Vector3((_bx(0) + _bx(4)) * 0.5, 6.64, SHOP_FRONT - 0.14)
-		r2.material_override = materials[wm.hp_roof_tile]
-		section.add_child(r2)
-		var cove2 := BoxMesh.new()
-		cove2.size = Vector3(r2_w - 0.80, 0.05, 0.08)
-		_add_wm_lit_mesh("hotpot", cove2, Vector3((_bx(0) + _bx(4)) * 0.5, 6.56, SHOP_FRONT + 0.56),
-			paint.bulb, Color("#ffd168"), Color("#705936"), 1.50, 0.10, Vector3.ONE, false)
+		# The upper tile roof is anchored into the solid band above the second-floor windows.
+		_mount_hotpot_eave("HotpotUpperEave", (_bx(0) + _bx(4)) * 0.5, 6.68,
+			_bx(4) - _bx(0) + 0.32, 1.40, 0.56, 0.19, 0.10,
+			[_bx(0) + 0.25, _bx(1), _bx(2), _bx(3), _bx(4) - 0.25])
 		for li in range(11):
 			var lx := lerpf(_bx(0) + 2.25, _bx(4) - 0.45, float(li) / 10.0)
-			_add_hotpot_lantern(Vector3(lx, 6.26, SHOP_FRONT + 0.95), Vector3(0.92, 0.88, 0.92), li % 4 == 0, 6.60)
+			_add_hotpot_lantern(Vector3(lx, 6.26, SHOP_FRONT + 0.81), Vector3(0.92, 0.88, 0.92), li % 4 == 0, 6.70)
 		# Overhead festive catenary string of amber lanterns with tension cable arching from tower across courtyard facade
 		var prev_hook := Vector3(t_x1 - 0.20, 8.15, SHOP_FRONT + 0.45)
 		for si in range(7):
@@ -1481,7 +1463,7 @@ func _shop_phone_store(x0: float, x1: float) -> void:
 		Vector3(door_centers.y, 0.24, SHOP_FRONT - 0.14),
 		Vector3(mid + 1.35, 0.24, SHOP_FRONT - 2.30), -0.15)
 
-	# Two equal brand lightboxes share an aluminum perimeter.
+	# Two opaque brand panels frame the illuminated lettering.
 	var sign_x0 := x0 - 0.16
 	var sign_x1 := x1 + 0.16
 	var sign_y0 := 2.98
@@ -1503,6 +1485,8 @@ func _shop_phone_store(x0: float, x1: float) -> void:
 
 	var sign_halves: Array[Vector2] = [Vector2(inner_x0, mid), Vector2(mid, inner_x1)]
 	var sign_mats: Array[String] = [wm.vivo_blue, wm.oppo_green]
+	var hours := _wm_shop_hours("phone")
+	register_storefront_sign(materials[wm.phone_logo_lit], hours, 1.65)
 	var frames: Array[String] = [wm.vivo_groove_blue, wm.oppo_seam_green]
 	var panels: Array[String] = [wm.vivo_pillar_blue, wm.oppo_pillar_green]
 	var lit_colors: Array[Color] = [Color("#1577d4"), Color("#0d914b")]
@@ -1511,10 +1495,7 @@ func _shop_phone_store(x0: float, x1: float) -> void:
 	var logo_size := Vector2(2.38, 0.50)
 	for i in range(2):
 		var half := sign_halves[i]
-		var lightbox := BoxMesh.new()
-		lightbox.size = Vector3(half.y - half.x, inner_y1 - inner_y0, sign_z1 - sign_z0)
-		_add_wm_lit_mesh("phone", lightbox, Vector3((half.x + half.y) * 0.5, sign_yc, (sign_z0 + sign_z1) * 0.5),
-			sign_mats[i], lit_colors[i], dark_colors[i], 0.55, 0.05)
+		span(half.x, half.y, inner_y0, inner_y1, sign_z0, sign_z1, sign_mats[i])
 		for seam in range(1, 4):
 			var seam_x := lerpf(half.x, half.y, float(seam) / 4.0)
 			span(seam_x - 0.004, seam_x + 0.004, inner_y0 + 0.005, inner_y1 - 0.005,
@@ -1526,17 +1507,18 @@ func _shop_phone_store(x0: float, x1: float) -> void:
 		var logo_scale := Vector3(logo_size.x / bounds.size.x, logo_size.y / bounds.size.y, 1.0)
 		var logo_anchor := Vector3(door_centers[i] - center.x * logo_scale.x,
 			sign_yc - center.y * logo_scale.y, sign_z1 - 0.002 - bounds.position.z)
-		_add_wm_lit_mesh("phone", logo, logo_anchor, wm.phone_logo_lit,
-			Color("#ffffff"), Color("#f2f6fa"), 2.05, 0.22, logo_scale)
+		primitive(logo, logo_anchor, wm.phone_logo_lit).scale = logo_scale
 
 	# The shared LED marquee sits between the signs and the two entrances.
 	var led_y0 := 2.74
 	var led_y1 := 2.98
 	var led_front := SHOP_FRONT + 0.30
 	span(sign_x0 + 0.02, sign_x1 - 0.02, led_y0, led_y1, SHOP_FRONT + 0.02, led_front, wm.phone_led_casing)
-	span(sign_x0 + 0.04, sign_x1 - 0.04, led_y0 + 0.022, led_y1 - 0.022, led_front - 0.005, led_front + 0.006, wm.phone_led_screen)
-	_add_wm_lit_label("phone", "2016.02.16 星期二  购 oppo. vivo. 手机送价值298元豪华大礼包!",
-		Vector3(mid, (led_y0 + led_y1) * 0.5, led_front + 0.011), 0.145, Color("#fff5d8"), sign_x1 - sign_x0 - 0.45, 760)
+	var marquee := storefront_sign_material("PhoneMarqueeFace", wm.phone_led_screen, hours)
+	span(sign_x0 + 0.04, sign_x1 - 0.04, led_y0 + 0.022, led_y1 - 0.022, led_front - 0.005, led_front + 0.006, marquee)
+	var ticker := text_front("2016.02.16 星期二  购 oppo. vivo. 手机送价值298元豪华大礼包!",
+		Vector3(mid, (led_y0 + led_y1) * 0.5, led_front + 0.011), 0.145, Color("#fff5d8"), 0.0, Typeface.at_weight(760))
+	lightbox_lettering(marquee, ticker)
 
 	span(left, right, 0.15, 0.24, SHOP_REAR + 0.32, SHOP_FRONT + 0.05, wm.phone_white)
 	span(left, right, 0.24, 2.82, SHOP_REAR + 0.32, SHOP_REAR + 0.52, wm.phone_white)
@@ -1578,9 +1560,8 @@ func _shop_phone_store(x0: float, x1: float) -> void:
 		for window in windows:
 			var display_x := (window.x + window.y) * 0.5
 			rounded_span(window.x, window.y, 0.15, 0.66, SHOP_FRONT - 0.14, SHOP_FRONT + 0.09, 0.012, panels[i])
-			var brand_label := text_front(brands[i], Vector3(display_x, 0.40, SHOP_FRONT + 0.095),
+			text_front(brands[i], Vector3(display_x, 0.40, SHOP_FRONT + 0.095),
 				0.15, Color("#f2f7ff"), 0.0, Typeface.at_weight(750))
-			brand_label.shaded = false
 			_framed_glass(window.x, window.y, 0.66, 2.68, SHOP_FRONT + 0.02, frames[i])
 			span(window.x + 0.02, window.y - 0.02, 2.23, 2.28, SHOP_FRONT - 0.03, SHOP_FRONT + 0.03, frames[i])
 			span(window.x + 0.03, window.y - 0.03, 2.27, 2.65, SHOP_FRONT - 0.15, SHOP_FRONT - 0.05, panels[i])
@@ -1742,6 +1723,8 @@ func _shop_late_diner(x0: float, x1: float) -> void:
 		Vector3(mid, 0.28, SHOP_FRONT),
 		Vector3(mid, 0.28, SHOP_FRONT), 0.0)
 
+	var hours := _wm_shop_hours("diner")
+
 	# Pine fascia with raised battens and dimensional lettering.
 	var sign_l := x0 - 0.08
 	var sign_r := x1 + 0.14
@@ -1773,8 +1756,9 @@ func _shop_late_diner(x0: float, x1: float) -> void:
 	cap_tm.font_size = 72
 	cap_tm.pixel_size = 0.55 / 72.0
 	cap_tm.depth = 0.018
-	_add_wm_lit_mesh("diner", cap_tm, Vector3(sign_l + 1.65, 3.46, SHOP_FRONT + 0.478),
-		wm.hp_ceramic, Color("#ffe0a3"), Color("#392310"), 1.30, 0.10)
+	var cap_key := ink("DinerSignLetters", Color("#8d5a30"), 8, 0.06)
+	primitive(cap_tm, Vector3(sign_l + 1.65, 3.46, SHOP_FRONT + 0.478), cap_key)
+	register_storefront_sign(materials[cap_key], hours, 1.90)
 
 	var sub_tm := TextMesh.new()
 	sub_tm.text = "上市连锁品牌"
@@ -1782,15 +1766,14 @@ func _shop_late_diner(x0: float, x1: float) -> void:
 	sub_tm.font_size = 48
 	sub_tm.pixel_size = 0.155 / 48.0
 	sub_tm.depth = 0.020
-	_add_wm_lit_mesh("diner", sub_tm, Vector3(sign_r - 1.38, 3.16, SHOP_FRONT + 0.458),
-		wm.diner_poster_red, Color("#e8261a"), Color("#6d1812"), 1.05, 0.14)
-	# Top canopy floodlights washing down onto slatted signboard
+	var sub_key := ink("DinerSignSubtitle", Color("#a0281f"), 8, 0.06)
+	primitive(sub_tm, Vector3(sign_r - 1.38, 3.16, SHOP_FRONT + 0.458), sub_key)
+	register_storefront_sign(materials[sub_key], hours, 1.0)
+
+	# Weathered sign fixtures above the wooden fascia.
 	for sp_x: float in [sign_l + 1.05, sign_mid + 0.10, sign_r - 0.95]:
 		bar(Vector3(sp_x, 4.10, SHOP_FRONT + 0.34), Vector3(sp_x, 4.22, SHOP_FRONT + 0.62), 0.016, paint.iron)
-		var hood := BoxMesh.new()
-		hood.size = Vector3(0.14, 0.05, 0.12)
-		_add_wm_lit_mesh("diner", hood, Vector3(sp_x, 4.20, SHOP_FRONT + 0.64),
-			paint.bulb, Color("#fff0b8"), Color("#6a5e48"), 1.65, 0.12, Vector3.ONE, false)
+		block(Vector3(sp_x, 4.20, SHOP_FRONT + 0.64), Vector3(0.14, 0.05, 0.12), paint.iron)
 
 	# Pine-clad walls frame the recessed entrance.
 	var zone_p0 := x0 + 1.04
@@ -1858,26 +1841,23 @@ func _shop_late_diner(x0: float, x1: float) -> void:
 
 	# The right bay holds the red poster, menu board, and planters.
 	rounded_span(portal_r - 0.04, portal_r + 0.20, 0.24, 2.76, SHOP_FRONT - 0.08, SHOP_FRONT + 0.12, 0.012, wm.diner_wood)
-	var post_box := BoxMesh.new()
-	post_box.size = Vector3(0.72, 1.42, 0.06)
-	_add_wm_lit_mesh("diner", post_box, Vector3(portal_r + 0.62, 1.42, SHOP_FRONT + 0.04),
-		wm.diner_poster_red, Color("#dc2e20"), Color("#5c1812"), 1.10, 0.22, Vector3.ONE, false)
+	var menu_key := storefront_sign_material("DinerWallMenuFace", wm.diner_poster_red, hours)
+	block(Vector3(portal_r + 0.62, 1.42, SHOP_FRONT + 0.04), Vector3(0.72, 1.42, 0.06), menu_key)
 	block(Vector3(portal_r + 0.62, 1.12, SHOP_FRONT + 0.075), Vector3(0.56, 0.26, 0.012), wm.hp_ceramic)
-	text_front("深夜营业 · 热菜烧烤", Vector3(portal_r + 0.62, 1.72, SHOP_FRONT + 0.075), 0.065, Color("#fff2da"), 0.0, Typeface.at_weight(750))
+	lightbox_lettering(menu_key, text_front("深夜营业 · 热菜烧烤",
+		Vector3(portal_r + 0.62, 1.72, SHOP_FRONT + 0.075), 0.065, Color("#fff2da"), 0.0, Typeface.at_weight(750)))
 	# Timber A-frame menu board on the entrance deck.
 	var ab_x := portal_r + 0.60
 	var ab_rot := Basis(Vector3.UP, -0.22) * Basis(Vector3.RIGHT, -0.18)
 	block(Vector3(ab_x, 0.72, SHOP_FRONT + 0.36), Vector3(0.52, 0.80, 0.035), wm.diner_wood, ab_rot)
-	var ab_glow := BoxMesh.new()
-	ab_glow.size = Vector3(0.44, 0.66, 0.014)
-	var ab_inst := _add_wm_lit_mesh("diner", ab_glow, Vector3(ab_x, 0.72, SHOP_FRONT + 0.36) + ab_rot * Vector3(0.0, 0.0, 0.022),
-		wm.diner_dark, Color("#563829"), Color("#36281e"), 0.95, 0.15, Vector3.ONE, false)
-	ab_inst.basis = ab_rot
-	var ab_lbl := _add_wm_lit_label("diner", "招牌必点\n寿喜锅\n炭火烤串",
+	var menu_board := storefront_sign_material("DinerStandingMenuFace", wm.diner_dark, hours, 0.70)
+	block(Vector3(ab_x, 0.72, SHOP_FRONT + 0.36) + ab_rot * Vector3(0.0, 0.0, 0.022),
+		Vector3(0.44, 0.66, 0.014), menu_board, ab_rot)
+	var ab_lbl := text_front("招牌必点\n寿喜锅\n炭火烤串",
 		Vector3(ab_x, 0.74, SHOP_FRONT + 0.36) + ab_rot * Vector3(0.0, 0.0, 0.034),
-		0.075, Color("#fff1d4"), 0.0, 750)
-	ab_lbl.rotation.y = -0.22
-	ab_lbl.rotation.x = -0.18
+		0.075, Color("#fff1d4"), -0.22, Typeface.at_weight(750))
+	ab_lbl.basis = ab_rot
+	lightbox_lettering(menu_board, ab_lbl)
 
 	# Hanging green plants & white menu board on far right corner
 	for px: float in [x1 - 0.30, x1 - 0.64]:
@@ -1913,7 +1893,6 @@ func _shop_late_diner(x0: float, x1: float) -> void:
 	# Warm light across the pale timber and entrance.
 	_add_shop_light("diner", Vector3(lerpf(zone_p0, portal_r, 0.5), 2.32, SHOP_FRONT + 0.55), Color("#ffc65a"), 1.95, 7.4)
 	_add_shop_light("diner", Vector3(portal_r + 0.85, 2.28, SHOP_FRONT + 0.48), Color("#ffa034"), 1.35, 5.6)
-	_add_shop_light("diner", Vector3(sign_mid, 3.85, SHOP_FRONT + 0.95), Color("#ffd278"), 1.25, 5.4)
 
 	# 2F wooden-mullion dining window + subtle exterior iron window grille above signboard (matching top of photo!)
 	span(left, right, F1_TOP + 0.08, 4.30, SHOP_FRONT - 0.16, SHOP_FRONT + 0.06, wm.diner_pine)

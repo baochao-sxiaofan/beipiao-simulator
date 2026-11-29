@@ -209,7 +209,8 @@ func _bay_qiming_bookstore(x0: float, x1: float, front: float) -> void:
 	var tones := book_tones()
 	var gold_ink := ink("WdBookGold", Color("#dfb870"), 9, 0.14)
 	var gold_glow := ink("WdBookGoldGlow", Color("#f7dc8d"), 8, 0.06)
-	materials[gold_glow].set_shader_parameter("glow", 0.85)
+	var hours := Vector2(9.0, 22.0)
+	register_storefront_sign(materials[gold_glow], hours, 1.10)
 	var walnut := ink("WdSisypheWalnut", Color("#5b3b26"), 5, 0.22)
 	var walnut_dark := ink("WdSisypheWalnutDark", Color("#3e281a"), 5, 0.22)
 	var british_green := ink("WdSisypheGreen", Color("#223a2f"), 5, 0.18)
@@ -255,9 +256,10 @@ func _bay_qiming_bookstore(x0: float, x1: float, front: float) -> void:
 		var t := lerpf(-0.72, 0.72, float(ci) / float(arch_chars.size() - 1))
 		_text3d(arch_chars[ci], Vector3(mid + t * 1.18, 3.60 - t * t * 0.14, front + 0.28), 0.44, 0.045,
 			gold_glow, Vector3(0, 0, -t * 0.16))
-	block(Vector3(mid, 2.86, front + 0.22), Vector3(2.18, 0.34, 0.10), british_green)
-	text_front("启明书店  ·  阅读空间", Vector3(mid, 2.94, front + 0.285), 0.14, Color("#f2e3b8"), 0.0, bold_font)
-	text_front("QIMING BOOKS & COFFEE", Vector3(mid, 2.76, front + 0.285), 0.095, Color("#d4c39c"), 0.0, bold_font)
+	var subtitle := storefront_sign_material("WdBookSubtitleFace", british_green, hours)
+	block(Vector3(mid, 2.86, front + 0.22), Vector3(2.18, 0.34, 0.10), subtitle)
+	lightbox_lettering(subtitle, text_front("启明书店  ·  阅读空间", Vector3(mid, 2.94, front + 0.285), 0.14, Color("#f2e3b8"), 0.0, bold_font))
+	lightbox_lettering(subtitle, text_front("QIMING BOOKS & COFFEE", Vector3(mid, 2.76, front + 0.285), 0.095, Color("#d4c39c"), 0.0, bold_font))
 
 	# --- INTERIOR SHELL: oak plank floor, dark ceiling, walnut beams, track spots ---
 	span(x0, x1, 0.15, 0.19, rear_z, front + 0.08, oak_floor)
@@ -550,7 +552,7 @@ func _bay_lijian_gym(x0: float, x1: float, front: float) -> void:
 	for slx: float in [x0 + 1.35, mid, x1 - 1.35]:
 		bar(Vector3(slx, 3.90, front + 0.12), Vector3(slx, 3.94, front + 0.38), 0.022, paint.dark)
 		block(Vector3(slx, 3.91, front + 0.39), Vector3(0.11, 0.045, 0.08), paint.dark)
-		block(Vector3(slx, 3.885, front + 0.39), Vector3(0.08, 0.015, 0.05), wd.cool_glow)
+		block(Vector3(slx, 3.885, front + 0.39), Vector3(0.08, 0.015, 0.05), paint.silver)
 	# 3D White Dumbbell Icon + Channel Letters
 	var icon_x := mid - 2.02
 	var icon_y := 3.52
@@ -560,7 +562,8 @@ func _bay_lijian_gym(x0: float, x1: float, front: float) -> void:
 		block(Vector3(icon_x + dx, icon_y, icon_z), Vector3(0.058, 0.34, 0.035), wd.white)
 	for dx: float in [-0.26, 0.26]:
 		block(Vector3(icon_x + dx, icon_y, icon_z), Vector3(0.050, 0.22, 0.035), wd.gym_accent)
-	_text3d("力 健 健 身 房", Vector3(mid + 0.36, 3.54, front + 0.175), 0.38, 0.035, wd.white)
+	var letters := storefront_sign_material("WdGymSignLetters", wd.white, Vector2(8.0, 22.0), 1.16)
+	_text3d("力 健 健 身 房", Vector3(mid + 0.36, 3.54, front + 0.175), 0.38, 0.035, letters)
 	text_front("LIJIAN FITNESS CLUB  ·  有氧 / 力量 / 私教", Vector3(mid + 0.36, 3.20, front + 0.178), 0.105, Color("#c8c4b8"), 0.0, bold_font)
 
 	# --- 2. Deep Lit Gym Interior (Rubber Tile Floor w/ Seams, Industrial Ceiling + HVAC Ducts, Mirror Wall) ---

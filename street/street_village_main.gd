@@ -15,6 +15,19 @@ enum Front {
 	GRAIN_OIL, VEG_WAREHOUSE, VEG_SHOP, FISH_SHOP, SHUTTER, CLOSED_SHUTTER, STAIR
 }
 
+const SIGN_HOURS_BY_FRONT := {
+	Front.GROCERY: Vector2(8.0, 22.0),
+	Front.SNACK_SHOP: Vector2(7.0, 23.0),
+	Front.SALON: Vector2(10.0, 23.0),
+	Front.MASSAGE: Vector2(14.0, 2.0),
+	Front.INN: Vector2(0.0, 24.0),
+	Front.MINI_BOUTIQUE: Vector2(9.0, 21.0),
+	Front.GRAIN_OIL: Vector2(7.0, 20.0),
+	Front.VEG_WAREHOUSE: Vector2(6.0, 21.0),
+	Front.VEG_SHOP: Vector2(6.0, 20.0),
+	Front.FISH_SHOP: Vector2(6.0, 20.0),
+}
+
 var shop_floors: Array[Rect2] = []
 
 
@@ -109,7 +122,6 @@ func _street_materials() -> void:
 	palette["sunroom_warm"] = ink("SunroomWarmGlow", Color("#d7b173"), 8, 0.12)
 	register_night_glow(palette.sunroom_warm, 0.0, 0.42)
 	palette["sign_ink_lit"] = ink("VillageSignLitInk", Color("#f2e6ce"), 8, 0.08)
-	register_night_glow(palette.sign_ink_lit, 0.0, 0.58)
 	palette["snack_gold"] = ink("FriedSnackGold", Color("#9b7045"), 5, 0.24)
 	palette["oil_amber"] = ink("CookingOilAmber", Color("#ba8c3a"), 8, 0.16)
 	palette["sack_cream"] = ink("WovenRiceSack", Color("#cabda3"), 6, 0.28)
@@ -288,7 +300,8 @@ func _row_building(size: Vector2, use: Front, roof: Roof, wall_style: int, floor
 			span(-half_width, half_width, 0.082, 0.24, -0.025, 0.022, palette.patched)
 		else:
 			_roller_door(Vector3(-0.22, 1.16, 0.049), minf(3.2, size.x - 0.78), 2.04)
-			_front_sign(["永兴修车", "双喜水电", "顺达五金"][index % 3], Vector3(-0.22, upper_y - 0.20, 0.092), 2.62, palette.blue, index % 3)
+			var repair_title: String = ["永兴修车", "双喜水电", "顺达五金"][index % 3]
+			_front_sign(repair_title, Vector3(-0.22, upper_y - 0.20, 0.092), 2.62, palette.blue, Vector2(8.0, 20.0), index % 3)
 	var max_front_overhang := 0.0
 	for level in range(1, floors):
 		var floor_h := 2.26 + 0.14 * ((index + level * 2) % 4)
@@ -418,8 +431,10 @@ func _row_building(size: Vector2, use: Front, roof: Roof, wall_style: int, floor
 		_external_side_stair(half_width, depth, upper_y, index)
 	if is_dongxiang and index == 0:
 		var side_sign := Vector3(-half_width - 0.071, 2.37, -0.80)
-		beveled_panel(side_sign, Vector3(1.52, 0.36, 0.075), 0.015, palette.sign_green, Vector3(0, -PI * 0.5, 0))
-		text_front("便民小便利店", side_sign - Vector3.RIGHT * 0.047, 0.165, Color("#efe5cf"), -PI * 0.5)
+		var face := storefront_sign_material("VillageSideFace%d" % storefront_signs.size(),
+			palette.sign_green, SIGN_HOURS_BY_FRONT[Front.GROCERY])
+		beveled_panel(side_sign, Vector3(1.52, 0.36, 0.075), 0.015, face, Vector3(0, -PI * 0.5, 0))
+		lightbox_lettering(face, text_front("便民小便利店", side_sign - Vector3.RIGHT * 0.047, 0.165, Color("#efe5cf"), -PI * 0.5))
 	var pad_ext := 0.85 if index in [7, 8, 12, 44] else 0.25
 	var volume := AABB(Vector3(-half_width - pad_ext, ROAD_Y, -depth - 0.25), Vector3(size.x + pad_ext * 2.0, roof_y, depth + 1.05))
 	camera_covers[section] = section.transform * volume
@@ -462,12 +477,13 @@ func _open_front(use: Front, center: float, width: float, eave: float, half_wall
 		block(Vector3(x, 1.19, 0.063), Vector3(0.052, 2.10, 0.085), palette.steel)
 		block(Vector3(x - side * 0.004, 1.18, -0.023), Vector3(0.027, 2.04, 0.13), palette.shadow)
 	block(opening + Vector3(0, 1.025, 0.054), Vector3(width + 0.14, 0.082, 0.123), palette.steel)
+	var sign_hours: Vector2 = SIGN_HOURS_BY_FRONT.get(use, Vector2.ZERO)
 	match use:
 		Front.GROCERY:
 			var label := custom_title if custom_title != "" else "便民小便利店"
-			_front_sign(label, Vector3(center, eave - 0.12, 0.16), width + 0.30, palette.sign_green, 1)
+			_front_sign(label, Vector3(center, eave - 0.12, 0.16), width + 0.30, palette.sign_green, sign_hours, 1)
 			if add_side_box:
-				_vertical_lightbox("便\n利\n店", Vector3(half_wall - 0.22, 3.05, 0.42), palette.sign_green, Color("#f2ead6"))
+				_vertical_lightbox("便\n利\n店", Vector3(half_wall - 0.22, 3.05, 0.42), palette.sign_green, Color("#f2ead6"), sign_hours)
 			_roller_door(Vector3(center, 1.98, -0.043), width - 0.052, 0.40)
 			_corner_grocery(center)
 			# Forecourt ice-cream chest freezer tucked flush against masonry pier & worn red welcome mat
@@ -480,9 +496,9 @@ func _open_front(use: Front, center: float, width: float, eave: float, half_wall
 			block(Vector3(center + 0.28, 0.172, 0.08), Vector3(0.92, 0.014, 0.42), palette.door_red)
 		Front.SNACK_SHOP:
 			var label := custom_title if custom_title != "" else "老街小吃店"
-			_front_sign(label, Vector3(center, eave - 0.10, 0.18), width + 0.30, palette.sign_red, 0)
+			_front_sign(label, Vector3(center, eave - 0.10, 0.18), width + 0.30, palette.sign_red, sign_hours, 0)
 			if add_side_box:
-				_vertical_lightbox("小\n吃\n烧\n烤", Vector3(half_wall - 0.22, 3.05, 0.46), palette.sign_red, Color("#fff0d4"))
+				_vertical_lightbox("小\n吃\n烧\n烤", Vector3(half_wall - 0.22, 3.05, 0.46), palette.sign_red, Color("#fff0d4"), sign_hours)
 			_corrugated_awning(Vector3(center, 2.16, 0.12), width + 0.35, 0.52, 1.0, false, palette.warm_lamp)
 			_roller_door(Vector3(center, 2.08, -0.043), width - 0.052, 0.20)
 			_snack_shop_interior(center, is_dongxiang)
@@ -495,30 +511,30 @@ func _open_front(use: Front, center: float, width: float, eave: float, half_wall
 			var unmarked := custom_title == "-"
 			if not unmarked:
 				var label := custom_title if custom_title != "" else "丽人洗头房"
-				_front_sign(label, Vector3(center, eave - 0.18, 0.14), 2.35, palette.sign_red, 1)
+				_front_sign(label, Vector3(center, eave - 0.18, 0.14), 2.35, palette.sign_red, sign_hours, 1)
 				if add_side_box:
-					_vertical_lightbox("洗\n头\n吹\n风", Vector3(half_wall - 0.22, 3.05, 0.42), palette.pink, Color("#fff3ec"))
+					_vertical_lightbox("洗\n头\n吹\n风", Vector3(half_wall - 0.22, 3.05, 0.42), palette.pink, Color("#fff3ec"), sign_hours)
 			_corrugated_awning(Vector3(center, 2.24, 0.14), 1.95, 0.52, 1.0, false, palette.pink)
 			_salon_interior(center, unmarked)
 		Front.MASSAGE:
 			var unmarked := custom_title == "-"
 			if not unmarked:
 				var label := custom_title if custom_title != "" else "足浴·养生按摩"
-				_front_sign(label, Vector3(center, eave - 0.20, 0.13), 2.55, palette.maroon, 2)
-				_vertical_lightbox("按\n摩\n足\n浴", Vector3(half_wall - 0.24, 3.10, 0.40), palette.massage_glow, Color("#fff2dc"))
+				_front_sign(label, Vector3(center, eave - 0.20, 0.13), 2.55, palette.maroon, sign_hours, 2)
+				_vertical_lightbox("按\n摩\n足\n浴", Vector3(half_wall - 0.24, 3.10, 0.40), palette.massage_glow, Color("#fff2dc"), sign_hours)
 			_corrugated_awning(Vector3(center, 2.24, 0.12), 2.20, 0.50, 1.0, false, palette.massage_glow)
 			_massage_interior(center, unmarked)
 		Front.INN:
 			var label := custom_title if custom_title != "" else "鸿运小旅馆"
-			_front_sign(label, Vector3(0.0, eave - 0.18, 0.16), 2.75, palette.sign_red, 1)
-			_vertical_lightbox("住\n宿\n钟\n点\n房", Vector3(half_wall - 0.20, 3.65, 0.44), palette.inn_glow, Color("#fff3dd"))
+			_front_sign(label, Vector3(0.0, eave - 0.18, 0.16), 2.75, palette.sign_red, sign_hours, 1)
+			_vertical_lightbox("住\n宿\n钟\n点\n房", Vector3(half_wall - 0.20, 3.65, 0.44), palette.inn_glow, Color("#fff3dd"), sign_hours)
 			_corrugated_awning(Vector3(center, 2.24, 0.12), width + 0.40, 0.54, 1.0, false, palette.inn_glow)
 			_inn_interior(center, width, half_wall)
 		Front.MINI_BOUTIQUE:
 			var label := custom_title if custom_title != "" else "小芳女装"
-			_front_sign(label, Vector3(center, eave - 0.14, 0.16), 2.35, palette.sign, 2)
+			_front_sign(label, Vector3(center, eave - 0.14, 0.16), 2.35, palette.sign, sign_hours, 2)
 			if add_side_box:
-				_vertical_lightbox("特\n价\n女\n装", Vector3(half_wall - 0.22, 3.05, 0.42), palette.sign, Color("#fff0dd"))
+				_vertical_lightbox("特\n价\n女\n装", Vector3(half_wall - 0.22, 3.05, 0.42), palette.sign, Color("#fff0dd"), sign_hours)
 			_roller_door(Vector3(center, 2.04, -0.043), width - 0.052, 0.30)
 			_mini_boutique_interior(center, width)
 			# Foreground slipper bargain basket on threshold
@@ -529,19 +545,19 @@ func _open_front(use: Front, center: float, width: float, eave: float, half_wall
 			_world_footprint(Rect2(basket.x - 0.25, basket.z - 0.20, 0.50, 0.40))
 		Front.GRAIN_OIL:
 			var label := custom_title if custom_title != "" else "惠民粮油店"
-			_front_sign(label, Vector3(center, eave - 0.10, 0.17), width + 0.25, palette.sign_amber, 0)
+			_front_sign(label, Vector3(center, eave - 0.10, 0.17), width + 0.25, palette.sign_amber, sign_hours, 0)
 			_pvc_door_curtain(Vector3(center, 1.20, 0.10), width - 0.22, 1.94)
 			_roller_door(Vector3(center, 2.05, -0.043), width - 0.052, 0.26)
 			_grain_oil_interior(center)
 		Front.VEG_WAREHOUSE:
 			var label := custom_title if custom_title != "" else "沃全鲜超市"
-			_front_sign(label, Vector3(center, eave + 0.02, 0.18), width + 0.25, palette.sign_red, 0)
+			_front_sign(label, Vector3(center, eave + 0.02, 0.18), width + 0.25, palette.sign_red, sign_hours, 0)
 			_pvc_door_curtain(Vector3(center, 1.18, 0.10), width - 0.28, 1.90)
 			_roller_door(Vector3(center, 1.92, -0.043), width - 0.052, 0.62)
 			_veg_warehouse_interior(center, width)
 		Front.VEG_SHOP:
 			var label := custom_title if custom_title != "" else "鲜蔬门店"
-			_front_sign(label, Vector3(center, eave - 0.10, 0.15), width + 0.24, palette.sign_green, 3)
+			_front_sign(label, Vector3(center, eave - 0.10, 0.15), width + 0.24, palette.sign_green, sign_hours, 3)
 			_pvc_door_curtain(Vector3(center, 1.20, 0.10), width - 0.24, 1.92)
 			_roller_door(Vector3(center, 2.04, -0.043), width - 0.052, 0.28)
 			_veg_shop_interior(center, width)
@@ -556,7 +572,7 @@ func _open_front(use: Front, center: float, width: float, eave: float, half_wall
 			_world_footprint(Rect2(veg_box.x - 0.26, veg_box.z - 0.26, 0.52, 0.52))
 		Front.FISH_SHOP:
 			var label := custom_title if custom_title != "" else "鲜鱼水产"
-			_front_sign(label, Vector3(center, eave - 0.20, 0.13), width + 0.24, palette.blue)
+			_front_sign(label, Vector3(center, eave - 0.20, 0.13), width + 0.24, palette.blue, sign_hours)
 			_corrugated_awning(Vector3(center, 2.26, 0.12), width + 0.36, 0.56, 1.0, false, palette.warm_lamp)
 			_roller_door(Vector3(center, 2.04, -0.043), width - 0.052, 0.28)
 			_fish_shop_interior(center, width)
@@ -755,7 +771,8 @@ func _external_side_stair(half_width: float, depth: float, upper_y: float, index
 		_world_footprint(Rect2(x0 - 0.22, 0.0, x1 - x0 + 0.34, 0.60))
 
 
-func _vertical_lightbox(title: String, at: Vector3, frame_paint: String, ink_color: Color) -> void:
+func _vertical_lightbox(title: String, at: Vector3, frame_paint: String, ink_color: Color,
+		hours: Vector2) -> void:
 	# Projecting steel ladder-truss double-sided lightbox (Field Photos 2 & 3 style)
 	for y_off: float in [-0.62, 0.62]:
 		bar(Vector3(at.x, at.y + y_off, 0.02), Vector3(at.x, at.y + y_off, at.z + 0.24), 0.032, palette.rust)
@@ -764,9 +781,10 @@ func _vertical_lightbox(title: String, at: Vector3, frame_paint: String, ink_col
 		var ry := lerpf(at.y - 0.54, at.y + 0.54, float(rung) / 3.0)
 		bar(Vector3(at.x, ry, 0.06), Vector3(at.x, ry, 0.16), 0.018, palette.rust)
 	rounded_block(at, Vector3(0.16, 1.56, 0.48), 0.020, palette.steel)
-	rounded_block(at, Vector3(0.14, 1.48, 0.43), 0.014, frame_paint)
-	text_front(title, at + Vector3(0.088, 0.02, 0), 0.17, ink_color, PI * 0.5)
-	text_front(title, at + Vector3(-0.088, 0.02, 0), 0.17, ink_color, -PI * 0.5)
+	var face := storefront_sign_material("VillageBladeFace%d" % storefront_signs.size(), frame_paint, hours)
+	for side: float in [-1.0, 1.0]:
+		rounded_block(at + Vector3(side * 0.082, 0.0, 0.0), Vector3(0.013, 1.48, 0.43), 0.005, face)
+		lightbox_lettering(face, text_front(title, at + Vector3(side * 0.092, 0.02, 0), 0.17, ink_color, side * PI * 0.5))
 
 
 func _salon_interior(center: float, unmarked: bool = false) -> void:
@@ -1085,7 +1103,8 @@ func _roller_door(at: Vector3, width: float, height: float) -> void:
 	block(at - Vector3(0, height * 0.5 - 0.013, -0.032), Vector3(width + 0.024, 0.044, 0.044), palette.shadow)
 
 
-func _front_sign(title: String, at: Vector3, width: float, paint: String, style_variant: int = 0) -> void:
+func _front_sign(title: String, at: Vector3, width: float, paint: String,
+		hours: Vector2, style_variant: int = 0) -> void:
 	var depth := 0.14 if style_variant in [1, 2] else 0.11
 	var height := 0.52 if style_variant == 0 else 0.46
 	var face_z := at.z + depth * 0.5
@@ -1094,7 +1113,7 @@ func _front_sign(title: String, at: Vector3, width: float, paint: String, style_
 		Vector3(width + 0.06, 0.026, depth + (0.09 if style_variant == 1 else 0.04)), 0.008, palette.sheet)
 	if style_variant == 1:
 		rounded_block(Vector3(at.x, at.y + height * 0.5 - 0.004, face_z + 0.022),
-			Vector3(width - 0.10, 0.018, 0.020), 0.006, palette.warm_lamp)
+			Vector3(width - 0.10, 0.018, 0.020), 0.006, palette.washer)
 	elif style_variant == 0 and width > 3.0:
 		# Horizontal cream decorative ribbed bars flanking bold market signage (Field Photo 4 style)
 		for side: float in [-1.0, 1.0]:
@@ -1102,11 +1121,6 @@ func _front_sign(title: String, at: Vector3, width: float, paint: String, style_
 			for ri in range(5):
 				var ry := at.y - 0.14 + float(ri) * 0.070
 				rounded_block(Vector3(bx, ry, face_z + 0.008), Vector3(0.32, 0.036, 0.022), 0.012, palette.washer)
-	elif style_variant == 2:
-		var slats := maxi(6, int(width / 0.24))
-		for si in range(slats):
-			var sx := lerpf(at.x - width * 0.45, at.x + width * 0.45, float(si) / float(slats - 1))
-			block(Vector3(sx, at.y, face_z + 0.003), Vector3(0.035, height - 0.06, 0.014), palette.steel)
 	var text_h := minf(width / (title.length() + 0.8), 0.266)
 	if style_variant in [0, 1]:
 		var tm := TextMesh.new()
@@ -1115,9 +1129,12 @@ func _front_sign(title: String, at: Vector3, width: float, paint: String, style_
 		tm.font_size = 56
 		tm.pixel_size = text_h / 56.0
 		tm.depth = 0.026
-		primitive(tm, Vector3(at.x, at.y + 0.01, face_z + 0.016), palette.sign_ink_lit)
+		var letters := storefront_sign_material("VillageChannelLetters%d" % storefront_signs.size(), palette.sign_ink_lit, hours, 0.95)
+		primitive(tm, Vector3(at.x, at.y + 0.01, face_z + 0.016), letters)
 	else:
-		text_front(title, Vector3(at.x, at.y + 0.016, face_z + 0.014), text_h, Color("#f2e6cf"))
+		var face := storefront_sign_material("VillageSignFace%d" % storefront_signs.size(), paint, hours)
+		rounded_block(Vector3(at.x, at.y, face_z + 0.004), Vector3(width - 0.06, height - 0.058, 0.014), 0.005, face)
+		lightbox_lettering(face, text_front(title, Vector3(at.x, at.y + 0.016, face_z + 0.014), text_h, Color("#f2e6cf")))
 	for side: float in [-1.0, 1.0]:
 		block(at + Vector3(side * (width * 0.5 - 0.071), 0.15, depth * 0.52), Vector3(0.019, 0.019, 0.013), palette.steel)
 		bar(at + Vector3(side * (width * 0.36), 0.22, -0.02), at + Vector3(side * (width * 0.36), 0.50, -0.07), 0.018, palette.rust)

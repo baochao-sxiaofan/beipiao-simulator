@@ -1304,28 +1304,30 @@ static func brand_oppo_logo_mesh() -> ArrayMesh:
 
 static func chinese_eave_roof_mesh(width: float = 5.2, depth: float = 1.25, drop_h: float = 0.42,
 		eave_lift: float = 0.22, wing_spread: float = 0.10, with_crest_ribs: bool = true) -> ArrayMesh:
-	var key := "cn_eave_%.2f_%.2f_%.2f_%.2f_%d" % [width, depth, drop_h, eave_lift, int(with_crest_ribs)]
+	var key := "cn_eave_%.2f_%.2f_%.2f_%.2f_%.2f_%d" % [width, depth, drop_h, eave_lift, wing_spread, int(with_crest_ribs)]
 	if _cache.has(key):
 		return _cache[key] as ArrayMesh
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_smooth_group(-1)
-	var nx := clampi(roundi(width / 0.18), 16, 48)
-	var nz := 7
+	var tile_count := maxi(8, roundi(width / 0.24))
+	var nx := tile_count * 6
+	var nz := 10
 	var half_w := width * 0.5
 	var top_grid: Array[PackedVector3Array] = []
 	var bot_grid: Array[PackedVector3Array] = []
 	for iz in range(nz + 1):
 		var tz := float(iz) / float(nz)
-		var base_y := (1.0 - pow(tz, 0.72)) * drop_h
+		var base_y := pow(1.0 - tz, 1.42) * drop_h
 		var row_t := PackedVector3Array()
 		var row_b := PackedVector3Array()
 		for ix in range(nx + 1):
 			var fx := (float(ix) / float(nx)) * 2.0 - 1.0 # -1 .. +1
-			var corner_t := clampf((absf(fx) - 0.68) / 0.32, 0.0, 1.0)
-			var wing_lift := pow(corner_t, 1.85) * pow(tz, 1.25) * eave_lift
+			var corner_t := smoothstep(0.64, 1.0, absf(fx))
+			var wing_lift := corner_t * tz * tz * eave_lift
 			var x_flare := signf(fx) * pow(corner_t, 1.5) * pow(tz, 1.35) * wing_spread
-			var rib := (absf(sin(fx * PI * float(maxi(6, roundi(width / 0.36))))) * 0.026 * smoothstep(0.08, 0.9, tz)) if with_crest_ribs else 0.0
+			var tile_profile := 0.5 - 0.5 * cos(TAU * float(ix) / 6.0)
+			var rib := tile_profile * 0.045 * smoothstep(0.0, 0.25, tz) if with_crest_ribs else 0.0
 			var ridge_lip := smoothstep(0.88, 1.0, tz) * 0.018
 			var px := fx * half_w + x_flare
 			var pz := tz * depth + pow(corner_t, 2.0) * pow(tz, 1.4) * (wing_spread * 0.55)
@@ -1355,17 +1357,11 @@ static func chinese_eave_roof_mesh(width: float = 5.2, depth: float = 1.25, drop
 
 	# Molded barrel tile eave-end bosses (瓦当) along the upturned front eave edge
 	if with_crest_ribs:
-		var boss_count := maxi(8, roundi(width / 0.24))
-		for bi in range(boss_count):
-			var fx := lerpf(-0.96, 0.96, float(bi) / float(maxi(1, boss_count - 1)))
-			var corner_t := clampf((absf(fx) - 0.68) / 0.32, 0.0, 1.0)
-			var w_lift := pow(corner_t, 1.85) * eave_lift
-			var x_fl := signf(fx) * pow(corner_t, 1.5) * wing_spread
-			var bx := fx * half_w + x_fl
-			var bz := depth + pow(corner_t, 2.0) * (wing_spread * 0.55) + 0.008
-			var by := w_lift - 0.012
-			var disc_r := _superellipse_ring_2d(bx, by, 0.044, 0.044, 2.0, 12)
-			_append_extruded_disc_2d(st, Vector2(bx, by), disc_r, bz - 0.05, bz + 0.015)
+		for bi in range(tile_count):
+			var end_tile := top_grid[nz][bi * 6 + 3]
+			var tile_center := Vector2(end_tile.x, end_tile.y - 0.045)
+			var disc := _superellipse_ring_2d(tile_center.x, tile_center.y, 0.049, 0.049, 2.0, 12)
+			_append_extruded_disc_2d(st, tile_center, disc, end_tile.z - 0.03, end_tile.z + 0.023)
 
 	st.index()
 	st.generate_normals()
