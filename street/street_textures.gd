@@ -21,7 +21,7 @@ static func detail_for_finish(finish: int) -> ImageTexture:
 			tex = _make_paver_stone_texture()
 		3:
 			tex = _make_asphalt_texture()
-		5, 9:
+		5, 8, 9:
 			tex = _make_painted_wood_metal_texture(finish == 9)
 		6:
 			tex = _make_fabric_texture()
@@ -311,6 +311,13 @@ static func sign_texture(sign_id: String) -> Texture2D:
 	var key := "sign_%s" % sign_id
 	if not _cache.has(key):
 		_cache[key] = _load_png_texture("res://street/textures/signs/%s_albedo.png" % sign_id)
+	return _cache[key] as Texture2D
+
+
+static func sign_emission_texture(sign_id: String) -> Texture2D:
+	var key := "sign_emit_%s" % sign_id
+	if not _cache.has(key):
+		_cache[key] = _load_png_texture("res://street/textures/signs/%s_emit.png" % sign_id)
 	return _cache[key] as Texture2D
 
 

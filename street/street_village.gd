@@ -30,33 +30,14 @@ func _window(at: Vector3, size: Vector2, facing: float, broken: bool) -> void:
 		Vector3(size.x + 0.21, 0.092, 0.24), palette.curb)
 
 
-func _roof(plot: Rect2, eave: float, slope: float, roofing: String, wall: String, tiled: bool) -> void:
+func _roof(plot: Rect2, eave: float, slope: float, _roofing: String, wall: String, tiled: bool) -> void:
 	var mid := plot.get_center()
 	var half_depth := plot.size.y * 0.5 + 0.25
-	var roof_length := sqrt(1.0 + slope * slope) * half_depth
 	var roof_top := eave + slope * half_depth
-	for side: float in [-1.0, 1.0]:
-		var pitch := Basis(Vector3.RIGHT, side * atan(slope))
-		var panel := Vector3(mid.x, eave + slope * half_depth * 0.5, mid.y + side * half_depth * 0.5)
-		block(panel, Vector3(plot.size.x + 0.53, 0.131, roof_length + 0.045), roofing, pitch)
-		var pitch_count := ceili((plot.size.x + 0.42) / (0.22 if tiled else 0.46))
-		for i in range(pitch_count + 1):
-			var x := lerpf(plot.position.x - 0.215, plot.end.x + 0.215, float(i) / pitch_count)
-			var rib := panel + pitch * Vector3(x - mid.x, 0.073, 0.0)
-			if tiled:
-				var half_tile := pitch.z * roof_length * 0.5
-				tube(rib - half_tile, rib + half_tile, 0.066, roofing)
-			else:
-				block(rib, Vector3(0.028, 0.022, roof_length), roofing, pitch)
-		if tiled:
-			var courses := ceili(roof_length / 0.28)
-			for i in range(1, courses + 1):
-				var course := panel + pitch * Vector3(0, 0.069, -roof_length * 0.5 + i * roof_length / courses)
-				block(course, Vector3(plot.size.x + 0.48, 0.009, 0.016), palette.tile_edge, pitch)
-		var gutter_z: float = mid.y + side * half_depth
-		bar(Vector3(plot.position.x - 0.27, eave - 0.07, gutter_z),
-			Vector3(plot.end.x + 0.27, eave - 0.07, gutter_z), 0.057, palette.steel)
-	block(Vector3(mid.x, roof_top + 0.043, mid.y), Vector3(plot.size.x + 0.58, 0.16, 0.21), roofing)
+	var asset := "village_tile_roof" if tiled else "village_metal_roof"
+	var scale := Vector3((plot.size.x + 0.54) / 5.0, (roof_top - eave) / (0.82 if tiled else 0.48),
+		(half_depth * 2.0) / 5.0)
+	model_batch(asset, Vector3(mid.x, eave, mid.y), Basis.from_scale(scale))
 	var gable := SurfaceTool.new()
 	gable.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for x in [plot.position.x, plot.end.x]:
@@ -99,18 +80,31 @@ func _houses() -> void:
 	_lane_surface(Rect2(65.55, -38.34, 1.06, 4.21), true)
 	_lane_surface(Rect2(91.90, 23.70, 22.50, 1.25), false)
 	_lane_clothes(Vector3(74.04, 0.08, -36.48), Vector3(77.11, 0.08, -36.56), 2.04, 1)
-	_lane_clothes(Vector3(108.48, 0.08, -28.74), Vector3(111.74, 0.08, -28.74), 2.11, 2)
+	_lane_clothes(Vector3(108.48, 0.08, -25.29), Vector3(111.74, 0.08, -25.29), 2.11, 2)
 	_lane_clothes(Vector3(94.90, 0.08, 24.35), Vector3(98.50, 0.08, 24.35), 2.05, 0)
 	_doorstep_goods(Vector2(79.80, -35.56), 5)
 	_doorstep_goods(Vector2(94.60, 26.05), 4)
 	finish_section()
 
 
+func _lane_finish(key: String, tile: int, dye: Color) -> String:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://street/dongxiang_surface.gdshader")
+	mat.set_shader_parameter("atlas", preload("res://street/textures/pbr/dongxiang.png"))
+	mat.set_shader_parameter("grain", Patina)
+	mat.set_shader_parameter("dye", dye)
+	mat.set_shader_parameter("panel", tile)
+	materials[key] = mat
+	return key
+
+
 func _village_materials() -> void:
-	palette["mortar"] = ink("VillageGreyBlock", Color("#96988a"), 15, 0.23)
-	palette["old_red"] = ink("VillageWarmBrick", Color("#9a7161"), 15, 0.36)
-	palette["patched"] = ink("VillageCementRepair", Color("#85827a"), 0, 0.34)
-	palette["alley"] = ink("VillagePouredConcrete", Color("#aaa193"), 3, 0.34)
+	palette["mortar"] = _lane_finish("LaneUnpainted", 0, Color("#ebeeee"))
+	palette["old_red"] = _lane_finish("LaneBrick", 2, Color("#f5f1ed"))
+	palette["patched"] = _lane_finish("LaneRenderRepair", 0, Color("#dcdfde"))
+	palette["alley"] = _lane_finish("VillagePouredConcrete", 0, Color("#f1f5f7"))
+	palette["lime"] = _lane_finish("LaneWhitewash", 1, Color("#dce1e6"))
+	palette["iron"] = _lane_finish("LaneOxidizedIron", 3, Color.WHITE)
 	palette["water"] = ink("GutterDamp", Color("#6b6b5d"), 3, 0.31)
 	palette["yard_blue"] = ink("FadedVillageBlueTin", Color("#6b8090"), 9, 0.28)
 	materials[palette.yard_blue].set_shader_parameter("rust", 0.25)
@@ -123,7 +117,7 @@ func _village_materials() -> void:
 
 
 func _dwelling(plot: Rect2, roof: Roof, wall_style: int, eave: float, index: int) -> void:
-	var walls: Array[String] = [palette.plaster, palette.old_red, palette.mortar, palette.concrete]
+	var walls: Array[String] = [palette.lime, palette.old_red, palette.mortar, palette.patched]
 	var wall := walls[wall_style]
 	var front := plot.end.y
 	var back := plot.position.y
@@ -147,7 +141,7 @@ func _dwelling(plot: Rect2, roof: Roof, wall_style: int, eave: float, index: int
 				plot.size.x - 0.63 - (index % 2) * 0.49, plot.size.y - 0.72)
 			var top := eave + 2.12 + (index % 3) * 0.19
 			var extension: String = palette.mortar if wall_style == 1 else palette.old_red
-			span(upper.position.x, upper.end.x, eave + 0.044, top, upper.position.y, upper.end.y, extension)
+			span(upper.position.x, upper.end.x, eave + .044, top, upper.position.y, upper.end.y, extension)
 			high = _lean_to(upper, top, palette.yard_blue if index % 2 == 0 else palette.sheet, extension)
 			var window_at := Vector3(upper.get_center().x, eave + 1.19, upper.end.y + 0.049)
 			_window(window_at, Vector2(1.52, 1.11), 1.0, false)
@@ -219,12 +213,10 @@ static func mini_eave_h(eave: float) -> float:
 	return minf(eave, 2.85)
 
 
-func _lean_to(plot: Rect2, eave: float, material: String, wall: String) -> float:
+func _lean_to(plot: Rect2, eave: float, _material: String, wall: String) -> float:
 	var angle := 0.155
-	var pitch := Basis(Vector3.RIGHT, angle)
 	var slope := tan(angle)
 	var depth := plot.size.y + 0.42
-	var span_len := depth / cos(angle)
 	var mid := plot.get_center()
 	var roof_at := Vector3(mid.x, eave + slope * plot.size.y * 0.5 + 0.046, mid.y)
 	# Masonry follows the pitch under the sheet, including the raised rear wall.
@@ -247,13 +239,9 @@ func _lean_to(plot: Rect2, eave: float, material: String, wall: String) -> float
 	_panel_triangle(filler, foot_left, foot_right, rear_right)
 	filler.generate_normals()
 	primitive(filler.commit(), Vector3.ZERO, wall)
-	block(roof_at, Vector3(plot.size.x + 0.43, 0.075, span_len), material, pitch)
-	var count := ceili(plot.size.x / 0.23)
-	for i in range(count + 1):
-		var over := 0.043 if i % 9 != 0 else 0.066
-		var x := lerpf(-plot.size.x * 0.5, plot.size.x * 0.5, float(i) / count)
-		block(roof_at + pitch * Vector3(x, over, 0), Vector3(0.042, 0.030, span_len),
-			material if i % 9 != 0 else palette.sheet, pitch)
+	var scale := Vector3((plot.size.x + 0.43) / 5.0, (slope * depth) / 0.78, depth / 5.0)
+	model_batch("village_metal_lean", Vector3(mid.x, eave + 0.013 - slope * 0.21, mid.y),
+		Basis.from_scale(scale))
 	return roof_at.y + slope * depth * 0.5 + 0.11
 
 
@@ -330,23 +318,7 @@ func _burglar_bars(at: Vector3, width: float, height: float) -> void:
 
 
 func _air_conditioner(at: Vector3) -> void:
-	rounded_block(at, Vector3(0.54, 0.37, 0.24), 0.024, palette.plaster)
-	rounded_block(at + Vector3(0.0, 0.192, 0.004), Vector3(0.56, 0.020, 0.255), 0.008, palette.plaster)
-	var cav := CylinderMesh.new()
-	cav.top_radius = 0.125
-	cav.bottom_radius = 0.125
-	cav.height = 0.020
-	cav.radial_segments = 14
-	primitive(cav, at + Vector3(-0.085, 0.005, 0.116), palette.shadow, Vector3(PI * 0.5, 0.0, 0.0))
-	for gi in range(5):
-		var gy := -0.084 + float(gi) * 0.042
-		var gw := sqrt(maxf(0.02, 0.125 * 0.125 - gy * gy)) * 2.0
-		block(at + Vector3(-0.085, 0.005 + gy, 0.125), Vector3(gw, 0.009, 0.010), palette.patched)
-	for i in range(6):
-		block(at + Vector3(0.145, -0.11 + i * 0.042, 0.122), Vector3(0.13, 0.012, 0.010), palette.patched)
-	tube(at + Vector3(0.24, -0.06, -0.05), at + Vector3(0.26, -0.18, -0.16), 0.022, palette.black)
-	for x in [-0.22, 0.22]:
-		bar(at + Vector3(x, -0.25, -0.137), at + Vector3(x, -0.179, 0.104), 0.027, palette.rust)
+	model_batch("ac", at - Vector3.BACK * 0.13, Basis.from_scale(Vector3(0.72, 0.78, 0.74)), 38.0, false)
 
 
 func _courtyard(parent: Node3D, title: String, yard: Rect2, opening: float, locked: bool) -> void:
@@ -455,7 +427,9 @@ func _doorstep_goods(at: Vector2, index: int) -> void:
 	pot.top_radius = 0.15 + index % 3 * 0.031
 	pot.bottom_radius = pot.top_radius * 0.76
 	pot.height = 0.21 + index % 3 * 0.04
-	var floor_y := 0.15 if at.y >= Layout.SIDEWALK_BACK_EDGE and at.y <= Layout.RIVER_NORTH_EDGE else 0.071
+	var floor_y := 0.15 if Layout.MARKET.has_point(at) or Layout.BUNGALOW_SOUTH_APRON.has_point(at) else 0.071
+	if Layout.VILLAGE_ROAD.grow(3.).has_point(at):
+		floor_y = Layout.VILLAGE_SHOULDER_HEIGHT
 	for i in range(1 + index % 3):
 		var center := Vector3(at.x + i * 0.37, floor_y, at.y + 0.11 * sin(float(i) * 1.7))
 		primitive(pot, center + Vector3.UP * pot.height * 0.5, palette.door_red if i % 2 == 0 else palette.patched)

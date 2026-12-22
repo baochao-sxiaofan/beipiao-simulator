@@ -8,8 +8,19 @@ const Patina = preload("res://street/textures/painted-patina.png")
 const Textures = preload("res://street/street_textures.gd")
 const MeshKit = preload("res://street/street_mesh_kit.gd")
 const NO_SHADOW_MATERIALS := {
+	# Broad terrain and paving receive shadows. Casting from an overlapping subgrade
+	# aliases the receiver in the Compatibility directional shadow atlas.
+	"Earth": true, "MansionForecourt": true, "MansionGardenPath": true,
+	"WmAsphalt": true, "WmSidewalkPavers": true, "WmRiverPromenade": true,
+	"WdAsphalt": true, "WdPavers": true, "WdParkGrass": true, "WeatheredAsphalt": true,
+	"SidewalkPavers": true, "CourtyardGrass": true, "ExpansionAsphalt": true,
+	"ExpansionPaving": true, "ExpansionGrass": true, "StarlightPaver": true,
+	"StarlightBorder": true, "LaborPermeablePavers": true,
 	"JunctionAsphalt": true, "AlleyConcrete": true, "JunctionPavers": true, "JunctionKerb": true,
-	"CrosswalkPaint": true, "MarkingOchre": true, "VillageSharedAsphalt": true,
+	# Thin paint must remain visible near both ends of long, batched roads.
+	"RoadPaint": true, "TrafficYellow": true, "WmLineWhite": true, "WmLineYellow": true,
+	"ExpansionWhitePaint": true, "ExpansionOchrePaint": true, "WestRoadPaint": true,
+	"WestRoadStripe": true, "CourtBoundary": true, "CrosswalkPaint": true, "MarkingOchre": true, "VillageSharedAsphalt": true,
 	"VillageAsphaltRepair": true, "OldUnevenConcreteShoulder": true, "VillagePouredConcrete": true,
 	"GutterDamp": true, "TangledBlackCable": true, "FlyerYellow": true, "FlyerPink": true,
 	"FlyerBlue": true, "OldYardOilMarks": true, "FishTankWater": true, "LiveFishSilver": true,
@@ -17,41 +28,273 @@ const NO_SHADOW_MATERIALS := {
 	"ProduceYellowVeg": true, "ProduceRadishWhite": true,
 }
 
+const ARCHITECTURE_TEXTURES := ["", "paving", "masonry", "wood", "brushed", "acrylic", "asphalt"]
+static var architecture_sets: Dictionary[int, Array] = {}
+static var _shared_unit_box: BoxMesh
+static var _shared_unit_tube: CylinderMesh
+
+static func _get_unit_box() -> BoxMesh:
+	if _shared_unit_box == null:
+		_shared_unit_box = BoxMesh.new()
+		_shared_unit_box.size = Vector3.ONE
+	return _shared_unit_box
+
+static func _get_unit_tube() -> CylinderMesh:
+	if _shared_unit_tube == null:
+		_shared_unit_tube = CylinderMesh.new()
+		_shared_unit_tube.top_radius = 0.5
+		_shared_unit_tube.bottom_radius = 0.5
+		_shared_unit_tube.height = 1.0
+		_shared_unit_tube.radial_segments = 12
+		_shared_unit_tube.rings = 0
+	return _shared_unit_tube
+
 var materials: Dictionary = {}
 var obstruction: Array[Rect2] = []
 var parking_spaces: Array[Dictionary] = []
 var camera_covers: Dictionary = {}
 var cutaway_state: Dictionary = {}
+var cutaway_grid: Dictionary[Vector2i, Array] = {}
+var cutaway_parts: Dictionary[Node3D, Array] = {}
+const CUTAWAY_CELL := 16.0
 var text_face: FontVariation
 var section: Node3D
 var batches: Dictionary = {}
 var tube_batches: Dictionary = {}
 var mesh_batches: Dictionary = {}
+var model_batches: Dictionary = {}
+var parked_batches: Dictionary = {}
+var shadow_boxes: Array[Transform3D] = []
+const DistrictModels = preload("res://street/street_model_library.gd")
+enum SedanStyle { AUTO = -1, COMPACT, EXECUTIVE, SPORT, HYBRID }
+const SEDAN_ASSETS := ["sedan_body", "sedan_executive", "sedan_sport", "sedan_hybrid"]
+const SEDAN_WHEEL_RADIUS := 0.315
+const VAN_WHEEL_RADIUS := 0.278
 var night_lamps: Array[Dictionary] = []
 var night_bulb_keys: Dictionary = {}
 var night_glow_materials: Array[Dictionary] = []
+var foliage_materials: Array[ShaderMaterial] = []
 var storefront_signs: Dictionary[ShaderMaterial, Dictionary] = {}
 
 
-func update_cutaway(eye: Vector3, target: Vector3) -> bool:
-	var has_cutaway := false
-	for row in camera_covers:
-		var enclosure: AABB = camera_covers[row]
-		var blocked := enclosure.intersects_segment(eye, target) != null
-		has_cutaway = has_cutaway or blocked
-		if blocked == cutaway_state.get(row, false):
-			continue
-		cutaway_state[row] = blocked
+func prepare_cutaways() -> void:
+	for row: Node3D in camera_covers:
+		var volume: AABB = camera_covers[row]
+		var low := _cutaway_cell(volume.position)
+		var high := _cutaway_cell(volume.end)
+		for x in range(low.x, high.x + 1):
+			for z in range(low.y, high.y + 1):
+				var address := Vector2i(x, z)
+				if not cutaway_grid.has(address):
+					cutaway_grid[address] = []
+				cutaway_grid[address].append(row)
+		var reveal_height := maxf(2.05, volume.position.y)
+		var copies: Dictionary[ShaderMaterial, ShaderMaterial] = {}
+		var labels: Array[Label3D] = []
 		for item in row.get_children():
-			if item is MultiMeshInstance3D or item is MeshInstance3D:
-				if not item.has_meta("cutaway_material"):
-					var local_material := item.material_override.duplicate() as ShaderMaterial
-					item.material_override = local_material
-					item.set_meta("cutaway_material", true)
-				item.material_override.set_shader_parameter("cutaway", 1.0 if blocked else 0.0)
-			elif item is Label3D:
-				item.visible = not blocked
-	return has_cutaway
+			if item is MeshInstance3D or item is MultiMeshInstance3D:
+				var original := item.material_override as ShaderMaterial
+				if original == null or original.shader == null or not original.shader.code.contains("uniform float cutaway "):
+					continue
+				if not copies.has(original):
+					var local_material := original.duplicate() as ShaderMaterial
+					local_material.set_shader_parameter("cutaway_floor_height", reveal_height)
+					copies[original] = local_material
+					if storefront_signs.has(original):
+						storefront_signs[original].cutaway_materials.append(local_material)
+				item.material_override = copies[original]
+			elif item is Label3D and item.global_position.y >= reveal_height:
+				labels.append(item)
+		cutaway_parts[row] = [copies.values(), labels]
+
+
+func _consolidate_multimeshes(root_node: Node3D, protected: Dictionary, allow_recurse_protected: bool) -> void:
+	var root_inv := root_node.global_transform.affine_inverse()
+	var unit_box := _get_unit_box()
+	var unit_tube := _get_unit_tube()
+	var buckets: Dictionary = {}
+	var to_free: Array[Node] = []
+	var stack: Array[Node] = [root_node]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		if node != root_node:
+			if not allow_recurse_protected and protected.has(node):
+				continue
+			if node is Node3D and not (node as Node3D).visible:
+				continue
+			if node is Skeleton3D:
+				continue
+			var nname := String(node.name)
+			if nname.contains("DoorPivot") or nname.contains("Shutter") or nname.contains("CartCover") or nname.contains("MorningWorker"):
+				continue
+		if node is MultiMeshInstance3D:
+			var mmi := node as MultiMeshInstance3D
+			var mm := mmi.multimesh
+			if mm != null and mm.mesh != null and mm.instance_count > 0 \
+					and mm.transform_format == MultiMesh.TRANSFORM_3D \
+					and not mm.use_colors and not mm.use_custom_data:
+				var mmi_to_root := root_inv * mmi.global_transform
+				var is_primitive := (mm.mesh == unit_box or mm.mesh == unit_tube)
+				var base_shadow := mmi.cast_shadow
+				var base_dist := mmi.visibility_range_end
+				var mat_override := mmi.material_override
+				var mat_id := mat_override.get_instance_id() if mat_override != null else 0
+				var mesh_id := mm.mesh.get_instance_id()
+				var count := mm.instance_count
+				for i in range(count):
+					var local_xf := mmi_to_root * mm.get_instance_transform(i)
+					var eff_shadow := base_shadow
+					var eff_dist := base_dist
+					if is_primitive and base_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
+						var ext := local_xf.basis.get_scale().abs()
+						var max_d := maxf(ext.x, maxf(ext.y, ext.z))
+						var vol := ext.x * ext.y * ext.z
+						if max_d < 0.72 or vol < 0.06:
+							eff_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+							if eff_dist <= 0.0:
+								eff_dist = 46.0
+					var bkey := "%d:%d:%d:%d" % [mesh_id, mat_id, int(eff_shadow), int(round(eff_dist))]
+					# Avoid district-wide AABBs for high-poly furniture and foliage.
+					if not is_primitive or node.get_parent().has_meta("local_lighting"):
+						bkey += ":%d:%d" % [floori(local_xf.origin.x/18.0),floori(local_xf.origin.z/18.0)]
+					var bucket: Dictionary
+					if buckets.has(bkey):
+						bucket = buckets[bkey]
+					else:
+						bucket = {
+							"mesh": mm.mesh,
+							"mat": mat_override,
+							"shadow": eff_shadow,
+							"dist": eff_dist,
+							"forms": [] as Array[Transform3D],
+						}
+						buckets[bkey] = bucket
+					(bucket.forms as Array[Transform3D]).append(local_xf)
+				to_free.append(mmi)
+				continue
+		elif node is MeshInstance3D:
+			var mi := node as MeshInstance3D
+			var mname := String(mi.name)
+			if mi.mesh != null and mname != "ShadowProxy" and not mname.begins_with("Letters_"):
+				var sz := mi.mesh.get_aabb().size * mi.global_basis.get_scale().abs()
+				var max_ext := maxf(sz.x, maxf(sz.y, sz.z))
+				if mi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON and max_ext < 0.85:
+					mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				if mi.visibility_range_end <= 0.0:
+					if max_ext < 0.85:
+						mi.visibility_range_end = 42.0
+					elif max_ext < 2.2:
+						mi.visibility_range_end = 58.0
+		for c in node.get_children():
+			stack.append(c)
+	if not buckets.is_empty():
+		var holder := Node3D.new()
+		holder.name = "StaticBatches"
+		root_node.add_child(holder)
+		var idx := 0
+		for bkey in buckets:
+			var b: Dictionary = buckets[bkey]
+			var forms: Array[Transform3D] = b.forms
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = b.mesh as Mesh
+			mm.instance_count = forms.size()
+			for i in range(forms.size()):
+				mm.set_instance_transform(i, forms[i])
+			var mmi := MultiMeshInstance3D.new()
+			mmi.name = "Batch_%04d" % idx
+			mmi.multimesh = mm
+			mmi.material_override = b.mat as Material
+			mmi.cast_shadow = int(b.shadow) as GeometryInstance3D.ShadowCastingSetting
+			if float(b.dist) > 0.0:
+				mmi.visibility_range_end = float(b.dist)
+			holder.add_child(mmi)
+			idx += 1
+	for old_node in to_free:
+		old_node.queue_free()
+
+
+func optimize_static_geometry() -> void:
+	var protected: Dictionary = {}
+	var cutaway_rows: Array[Node3D] = []
+	for row in camera_covers:
+		if is_instance_valid(row):
+			protected[row] = true
+			cutaway_rows.append(row as Node3D)
+	var upper_floors: Variant = get("upper_floors")
+	if upper_floors is Dictionary:
+		for k in (upper_floors as Dictionary).keys():
+			if is_instance_valid(k):
+				protected[k] = true
+	var portal_canopies: Variant = get("portal_canopies")
+	if portal_canopies is Dictionary:
+		for parts in (portal_canopies as Dictionary).values():
+			if parts is Array:
+				for p in parts:
+					if is_instance_valid(p):
+						protected[p] = true
+	_consolidate_multimeshes(self, protected, false)
+	for row in cutaway_rows:
+		_consolidate_multimeshes(row, protected, true)
+
+
+func compute_world_bounds() -> Rect2:
+	var has_any := false
+	var min_x := INF
+	var max_x := -INF
+	var min_z := INF
+	var max_z := -INF
+	var stack: Array[Node] = [self]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		if node is VisualInstance3D and not (node as Node3D).is_queued_for_deletion():
+			var vi := node as VisualInstance3D
+			var aabb := vi.get_aabb()
+			if aabb.size != Vector3.ZERO:
+				var xf := vi.global_transform
+				var gaabb := xf * aabb
+				min_x = minf(min_x, gaabb.position.x)
+				max_x = maxf(max_x, gaabb.end.x)
+				min_z = minf(min_z, gaabb.position.z)
+				max_z = maxf(max_z, gaabb.end.z)
+				has_any = true
+		for c in node.get_children():
+			stack.append(c)
+	if not has_any:
+		return Rect2()
+	return Rect2(min_x, min_z, max_x - min_x, max_z - min_z)
+
+
+func _cutaway_cell(at: Vector3) -> Vector2i:
+	return Vector2i(floori(at.x / CUTAWAY_CELL), floori(at.z / CUTAWAY_CELL))
+
+
+func update_cutaway(eye: Vector3, target: Vector3) -> bool:
+	var a := _cutaway_cell(eye)
+	var b := _cutaway_cell(target)
+	var hit: Dictionary[Node3D, bool] = {}
+	if not cutaway_grid.is_empty():
+		for x in range(mini(a.x, b.x), maxi(a.x, b.x) + 1):
+			for z in range(mini(a.y, b.y), maxi(a.y, b.y) + 1):
+				for row: Node3D in cutaway_grid.get(Vector2i(x, z), []):
+					if not hit.has(row) and (camera_covers[row] as AABB).intersects_segment(eye, target) != null:
+						hit[row] = true
+	for row: Node3D in cutaway_state:
+		if not hit.has(row):
+			_show_cutaway(row, false)
+	for row: Node3D in hit:
+		if not cutaway_state.has(row):
+			_show_cutaway(row, true)
+	cutaway_state = hit
+	return not hit.is_empty()
+
+
+func _show_cutaway(row: Node3D, active: bool) -> void:
+	var parts: Array = cutaway_parts[row]
+	for material: ShaderMaterial in parts[0]:
+		material.set_shader_parameter("cutaway", float(active))
+	for label: Label3D in parts[1]:
+		label.visible = not active
 
 
 func begin_section(parent: Node3D, title: String) -> void:
@@ -61,20 +304,69 @@ func begin_section(parent: Node3D, title: String) -> void:
 	batches = {}
 	tube_batches = {}
 	mesh_batches = {}
+	model_batches = {}
+	parked_batches = {}
+	shadow_boxes.clear()
 
 
 func finish_section() -> void:
-	var box := BoxMesh.new()
-	box.size = Vector3.ONE
-	_finish_batches(batches, box, "")
+	if not shadow_boxes.is_empty():
+		var shadows := MultiMesh.new()
+		shadows.transform_format = MultiMesh.TRANSFORM_3D
+		shadows.mesh = _get_unit_box()
+		shadows.instance_count = shadow_boxes.size()
+		for i in shadows.instance_count:
+			shadows.set_instance_transform(i, shadow_boxes[i])
+		var proxy := MultiMeshInstance3D.new()
+		proxy.name = "MasonryShadow"
+		proxy.multimesh = shadows
+		proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		section.add_child(proxy)
+	# Per-instance paint allows a whole rack of mixed-colour bicycles to
+	# share the chassis, wire baskets, tires and spoke meshes.
+	for cell in parked_batches.values():
+		for template in DistrictModels.templates(cell.asset):
+			var parts := MultiMesh.new()
+			parts.transform_format = MultiMesh.TRANSFORM_3D
+			parts.mesh = template.mesh
+			var mat := parts.mesh.surface_get_material(0) as StandardMaterial3D
+			var painted := mat != null and mat.resource_name.begins_with("MobilityEnamel")
+			parts.use_colors = painted
+			parts.instance_count = cell.forms.size()
+			var batch := MultiMeshInstance3D.new()
+			if painted:
+				batch.material_override = DistrictModels.parked_paint(mat)
+			for index in parts.instance_count:
+				parts.set_instance_transform(index, cell.forms[index]*template.transform)
+				if painted:
+					parts.set_instance_color(index, cell.colors[index])
+			batch.name = cell.asset
+			batch.multimesh = parts
+			batch.visibility_range_end = 25.0
+			batch.visibility_range_end_margin = 3.0
+			batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			section.add_child(batch,true)
+	for asset in model_batches:
+		var entry: Dictionary = model_batches[asset]
+		for template: Dictionary in DistrictModels.templates(asset):
+			var instances := MultiMesh.new()
+			instances.transform_format = MultiMesh.TRANSFORM_3D
+			instances.mesh = template.mesh
+			instances.instance_count = entry.forms.size()
+			for i in instances.instance_count:
+				instances.set_instance_transform(i, entry.forms[i] * template.transform)
+			var group := MultiMeshInstance3D.new()
+			if asset in ["wheelie_black","wheelie_green","sorting_bin","village_powerpole","avenue_powerpole"]:
+				group.material_override = _curb_material(instances.mesh.surface_get_material(0))
+			group.name = asset
+			group.multimesh = instances
+			group.visibility_range_end = entry.distance
+			if not template.shadows or not entry.shadows:
+				group.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			section.add_child(group, true)
+	_finish_batches(batches, _get_unit_box(), "")
 	if not tube_batches.is_empty():
-		var round_tube := CylinderMesh.new()
-		round_tube.top_radius = 0.5
-		round_tube.bottom_radius = 0.5
-		round_tube.height = 1.0
-		round_tube.radial_segments = 12
-		round_tube.rings = 0
-		_finish_batches(tube_batches, round_tube, "Tubes")
+		_finish_batches(tube_batches, _get_unit_tube(), "Tubes")
 	for batch_id in mesh_batches:
 		var entry: Dictionary = mesh_batches[batch_id]
 		var key: String = entry.key
@@ -89,7 +381,7 @@ func finish_section() -> void:
 		group.name = String(batch_id)
 		group.multimesh = instances
 		group.material_override = materials[key]
-		if NO_SHADOW_MATERIALS.has(key):
+		if _no_sign_shadow(key):
 			group.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		section.add_child(group)
 
@@ -107,7 +399,7 @@ func _finish_batches(pieces: Dictionary, unit: Mesh, suffix: String) -> void:
 		group.name = key + suffix
 		group.multimesh = instances
 		group.material_override = materials[key]
-		if NO_SHADOW_MATERIALS.has(key):
+		if _no_sign_shadow(key):
 			group.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		section.add_child(group)
 
@@ -120,12 +412,13 @@ func ink(key: String, color: Color, finish: int = 0, grain: float = 0.14) -> Str
 		material.set_shader_parameter("tint", color)
 		material.set_shader_parameter("finish", finish)
 		material.set_shader_parameter("grain", grain)
+		_apply_architecture_maps(material, key, finish)
 		if finish == 16:
 			material.set_shader_parameter("detail_texture", Textures.bark_texture())
 			material.set_shader_parameter("use_detail_texture", true)
 			material.set_shader_parameter("detail_uv_scale", 0.55)
 			material.set_shader_parameter("detail_strength", 0.50)
-		elif finish in [0, 1, 2, 3, 5, 6, 9, 10, 15]:
+		elif finish in [0, 1, 2, 3, 5, 6, 8, 9, 10, 15]:
 			material.set_shader_parameter("detail_texture", Textures.detail_for_finish(finish))
 			material.set_shader_parameter("use_detail_texture", true)
 			var uv_scale := 0.42
@@ -142,6 +435,9 @@ func ink(key: String, color: Color, finish: int = 0, grain: float = 0.14) -> Str
 			elif finish in [5, 9]:
 				uv_scale = 0.95
 				strength = 0.28
+			elif finish == 8:
+				uv_scale = 1.35
+				strength = 0.30
 			elif finish == 6:
 				uv_scale = 1.25
 				strength = 0.24
@@ -154,6 +450,48 @@ func ink(key: String, color: Color, finish: int = 0, grain: float = 0.14) -> Str
 	return key
 
 
+func _apply_architecture_maps(mat: ShaderMaterial, key: String, finish: int) -> void:
+	var token := key.to_lower()
+	var profile := 0
+	var treatment := 0
+	if "asphalt" in token or key == "Resurfacing":
+		treatment = 1
+	elif key in ["RoadPaint","TrafficYellow","CrosswalkPaint","MarkingOchre","WdYellow",
+			"WdWhite","WmLineYellow","WmLineWhite","ExpansionWhitePaint","ExpansionOchrePaint"]:
+		treatment = 2
+	elif key in ["PouredVillageApron","CourtConcrete","AlleyConcrete","OldUnevenConcreteShoulder","VillagePouredConcrete"]:
+		treatment = 3
+	elif finish == 1 or finish == 15 or "plaster" in token or "render" in token or "stucco" in token:
+		treatment = 4
+	elif finish == 4 and ("window" in token or "house" in token or "stair" in token):
+		treatment = 5
+	mat.set_shader_parameter("street_surface",treatment)
+	if finish == 2 or (finish == 10 and ("paver" in token or "border" in token)):
+		profile = 1
+	elif finish == 3:
+		profile = 6
+	elif finish == 15 or ("brick" in token or "masonry" in token):
+		profile = 2
+	elif finish == 0 and ("plaster" in token or "concrete" in token or "stucco" in token):
+		profile = 1
+	elif "wood" in token or "oak" in token or "walnut" in token:
+		profile = 3
+	elif finish == 9:
+		profile = 4
+	elif finish == 8 or "fascia" in token or "signface" in token:
+		profile = 5
+	if profile == 0:
+		return
+	if not architecture_sets.has(profile):
+		var stem := "res://street/textures/pbr/" + String(ARCHITECTURE_TEXTURES[profile])
+		architecture_sets[profile] = [load(stem + "_base.png"), load(stem + "_normal.png"), load(stem + "_orm.png")]
+	var maps: Array = architecture_sets[profile]
+	mat.set_shader_parameter("architectural_profile", profile)
+	mat.set_shader_parameter("architecture_base", maps[0])
+	mat.set_shader_parameter("architecture_normal", maps[1])
+	mat.set_shader_parameter("architecture_orm", maps[2])
+
+
 func foliage_card_material(key: String, color: Color) -> String:
 	if not materials.has(key):
 		var mat := ShaderMaterial.new()
@@ -162,6 +500,7 @@ func foliage_card_material(key: String, color: Color) -> String:
 		mat.set_shader_parameter("tint", color)
 		mat.set_shader_parameter("alpha_cutoff", 0.38)
 		materials[key] = mat
+		foliage_materials.append(mat)
 	return key
 
 
@@ -176,6 +515,17 @@ func block(at: Vector3, extent: Vector3, key: String, basis: Basis = Basis.IDENT
 func span(x0: float, x1: float, floor_y: float, ceiling: float, z0: float, z1: float, key: String) -> void:
 	block(Vector3((x0 + x1) * 0.5, (floor_y + ceiling) * 0.5, (z0 + z1) * 0.5),
 		Vector3(x1 - x0, ceiling - floor_y, z1 - z0), key)
+
+
+func masonry_shadow(at: Vector3, size: Vector3) -> void:
+	shadow_boxes.append(Transform3D(Basis.from_scale(size), at))
+
+
+func model_batch(asset: String, at: Vector3, basis: Basis = Basis.IDENTITY,
+		distance: float = 0.0, shadows: bool = true) -> void:
+	if not model_batches.has(asset):
+		model_batches[asset] = {"forms": [], "distance": distance, "shadows": shadows}
+	(model_batches[asset].forms as Array).append(Transform3D(basis, at))
 
 
 func mesh_batch(mesh: Mesh, tag: String, at: Vector3, key: String, basis: Basis = Basis.IDENTITY) -> void:
@@ -233,16 +583,6 @@ func _parked_hitbox(chassis: Transform3D, half_size: Vector2) -> void:
 	parking_spaces.append({"world_to_vehicle": world_to_vehicle, "half_size": half_size})
 
 
-func blocks_parked_vehicle(at: Vector2, radius: float) -> bool:
-	for space in parking_spaces:
-		var to_vehicle: Transform2D = space.world_to_vehicle
-		var half_size: Vector2 = space.half_size
-		var outside := ((to_vehicle * at).abs() - half_size).max(Vector2.ZERO)
-		if outside.length_squared() < radius * radius:
-			return true
-	return false
-
-
 func text_front(value: String, at: Vector3, height: float, color: Color, direction: float = 0.0,
 	face: Font = null) -> Label3D:
 	if text_face == null:
@@ -254,6 +594,7 @@ func text_front(value: String, at: Vector3, height: float, color: Color, directi
 	sign.outline_size = 0
 	sign.pixel_size = height / 66.0
 	sign.shaded = true
+	sign.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sign.modulate = color
 	sign.position = at
 	sign.rotation.y = direction
@@ -311,10 +652,32 @@ func primitive(mesh: Mesh, at: Vector3, key: String, orientation: Vector3 = Vect
 	instance.material_override = materials[key]
 	instance.position = at
 	instance.rotation = orientation
-	if NO_SHADOW_MATERIALS.has(key):
+	if _no_sign_shadow(key):
 		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	section.add_child(instance)
 	return instance
+
+
+func _no_sign_shadow(key: String) -> bool:
+	return NO_SHADOW_MATERIALS.has(key) or key.begins_with("Sign") \
+		or key.begins_with("ExpansionPanel_") or key.begins_with("ShopBulb_") \
+		or key.ends_with("Lightbox") or key.ends_with("ChannelLetters") or key in ["GlazedStorefront","RetailGlazing"]
+
+
+func storefront_wash(parent: Node3D, at: Vector3, direction: Vector3, color: Color, reach: float) -> SpotLight3D:
+	var light := SpotLight3D.new()
+	light.position = at
+	light.basis = Basis.looking_at(direction.normalized(), Vector3.UP)
+	light.light_color = color
+	light.spot_range = reach
+	light.spot_attenuation = 1.22
+	light.spot_angle = 59.0
+	light.spot_angle_attenuation = 0.67
+	light.visible = false
+	light.light_energy = 0.0
+	_limit_light(light)
+	parent.add_child(light)
+	return light
 
 
 func add_omni_light(at: Vector3, color: Color, energy: float, omni_range: float,
@@ -325,114 +688,56 @@ func add_omni_light(at: Vector3, color: Color, energy: float, omni_range: float,
 	light.light_energy = energy
 	light.omni_range = omni_range
 	light.omni_attenuation = 1.25
+	_limit_light(light)
 	(target if target != null else section).add_child(light)
 	return light
 
 
 func build_sedan(at: Vector3, color: Color, yaw: float, moving: bool,
-		glass_key: String, metal_key: String, dark_key: String, rubber_key: String,
-		hub_key: String, head_key: String, tail_key: String, plate_key: String) -> void:
+		_glass_key: String, _metal_key: String, _dark_key: String, _rubber_key: String,
+		_hub_key: String, _head_key: String, _tail_key: String, _plate_key: String,
+		style: SedanStyle = SedanStyle.AUTO) -> void:
 	var frame := Basis(Vector3.UP, yaw)
-	var tone := ink("SedanPaint_" + color.to_html(false), color, 5, 0.14)
-	var trim := ink("SedanTrimDark", Color("#2d3032"), 5, 0.16)
-	var grille_mat := ink("SedanGrille", Color("#232527"), 9, 0.12)
+	var variant := int(style)
+	if style == SedanStyle.AUTO:
+		var color_and_position := hash(Vector4(color.r, color.g, color.b, at.x))
+		variant = posmod(color_and_position, SEDAN_ASSETS.size())
+	var body_node := DistrictModels.place(section, SEDAN_ASSETS[variant], Transform3D(frame, at))
+	DistrictModels.finish_car(body_node, color)
+	var sport := variant == SedanStyle.SPORT
+	_place_car_wheels(at, frame, "sport_wheel" if sport else "car_wheel", Vector2(-1.36, 1.40),
+		SEDAN_WHEEL_RADIUS, 0.805 if sport else 0.795, moving)
 
-	var body := primitive(MeshKit.sedan_body_mesh(), at, tone)
-	body.basis = frame
-	var cabin := primitive(MeshKit.sedan_cabin_mesh(), at, glass_key)
-	cabin.basis = frame
-	var roof := primitive(MeshKit.sedan_roof_cap_mesh(), at, tone)
-	roof.basis = frame
 
-	# Sculpted bumpers, grille, pillars, mirrors, door handles, lights & license plates.
-	block(at + frame * Vector3(2.07, 0.34, 0.0), Vector3(0.14, 0.19, 1.54), trim, frame)
-	block(at + frame * Vector3(-2.06, 0.36, 0.0), Vector3(0.14, 0.21, 1.56), trim, frame)
-	block(at + frame * Vector3(2.11, 0.45, 0.0), Vector3(0.05, 0.14, 0.72), grille_mat, frame)
-	block(at + frame * Vector3(2.135, 0.45, 0.0), Vector3(0.015, 0.024, 0.66), hub_key, frame)
-	block(at + frame * Vector3(2.148, 0.33, 0.0), Vector3(0.014, 0.115, 0.32), plate_key, frame)
-	block(at + frame * Vector3(-2.135, 0.44, 0.0), Vector3(0.014, 0.115, 0.32), plate_key, frame)
+func build_van(at: Vector3, shell_key: String, _seams_key: String, _glass_key: String,
+		_head_key: String, _tail_key: String, _plate_key: String, _rubber_key: String, _hub_key: String,
+		yaw: float = 0.0, moving: bool = false, tint_override: Color = Color(0, 0, 0, 0)) -> void:
+	var frame := Basis(Vector3.UP, yaw)
+	var van_color := tint_override
+	if van_color.a <= 0.01:
+		van_color = Color("#c8cdd2")
+		if materials.has(shell_key) and materials[shell_key] is ShaderMaterial:
+			var t: Variant = (materials[shell_key] as ShaderMaterial).get_shader_parameter("tint")
+			if t is Color:
+				van_color = t as Color
+	var van_node := DistrictModels.place(section, "van_body", Transform3D(frame, at))
+	DistrictModels.finish_car(van_node, van_color)
+	_place_car_wheels(at, frame, "van_wheel", Vector2(-1.18, 1.24), VAN_WHEEL_RADIUS, 0.665, moving)
 
-	for end_i: int in [-1, 1]:
-		var x := -0.25 + 1.03 * float(end_i)
-		for z: float in [-0.81, 0.81]:
-			var z_top := z * 0.78
-			bar(at + frame * Vector3(x, 0.85, z), at + frame * Vector3(x - 0.32 * float(end_i), 1.35, z_top), 0.048, tone)
 
-	for z: float in [-1.0, 1.0]:
-		var side_z := z * 0.83
-		# B-pillar & subtle body waist rub strip + door handles
-		block(at + frame * Vector3(-0.34, 1.11, z * 0.72), Vector3(0.065, 0.42, 0.045), trim, frame)
-		block(at + frame * Vector3(-0.08, 0.56, side_z * 1.02), Vector3(2.05, 0.032, 0.025), trim, frame)
-		block(at + frame * Vector3(0.24, 0.73, side_z * 1.02), Vector3(0.13, 0.030, 0.035), hub_key, frame)
-		block(at + frame * Vector3(-0.62, 0.73, side_z * 1.02), Vector3(0.13, 0.030, 0.035), hub_key, frame)
-		# Angled side mirrors
-		bar(at + frame * Vector3(0.84, 0.85, side_z * 0.96), at + frame * Vector3(0.84, 0.91, side_z * 1.10), 0.026, trim)
-		block(at + frame * Vector3(0.85, 0.91, side_z * 1.13), Vector3(0.11, 0.095, 0.16), tone, frame)
-		# Wrap-around headlamps and rear tail lamp clusters
-		block(at + frame * Vector3(2.02, 0.54, z * 0.58), Vector3(0.10, 0.11, 0.28), head_key,
-			frame * Basis(Vector3.UP, -z * 0.16))
-		block(at + frame * Vector3(-2.01, 0.58, z * 0.58), Vector3(0.09, 0.11, 0.30), tail_key,
-			frame * Basis(Vector3.UP, z * 0.14))
-		# Sculpted tire + alloy rim + 5-spoke hub
-		for wx: float in [-1.34, 1.40]:
-			var tire := CylinderMesh.new()
-			tire.height = 0.20
-			tire.top_radius = 0.31
-			tire.bottom_radius = 0.31
-			tire.radial_segments = 18
-			var wheel := primitive(tire, at + frame * Vector3(wx, 0.315, z * 0.83), rubber_key, Vector3(PI * 0.5, yaw, 0))
-			var rim_m := CylinderMesh.new()
-			rim_m.height = 0.035
-			rim_m.top_radius = 0.21
-			rim_m.bottom_radius = 0.21
-			rim_m.radial_segments = 16
-			var rim := primitive(rim_m, at + frame * Vector3(wx, 0.315, z * 0.935), hub_key, wheel.rotation)
+func _place_car_wheels(at: Vector3, frame: Basis, asset: String, axles: Vector2, radius: float,
+		half_track: float, moving: bool) -> void:
+	var wheel_basis := frame * Basis(Vector3.RIGHT, PI * 0.5)
+	for side: float in [-1.0, 1.0]:
+		for wx: float in [axles.x, axles.y]:
+			var wheel := DistrictModels.place(section, asset,
+				Transform3D(wheel_basis, at + frame * Vector3(wx, radius, side * half_track)))
+			for mesh: MeshInstance3D in wheel.find_children("*", "MeshInstance3D", true, false):
+				if not String(mesh.name).contains("Tyre"):
+					mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					mesh.visibility_range_end = 24.0
 			if moving:
-				wheel.name = "RollingWheel%d%d" % [int(wx > 0.0), int(z > 0.0)]
-				rim.reparent(wheel)
-				var spoke_mesh := BoxMesh.new()
-				spoke_mesh.size = Vector3(0.024, 0.014, 0.125)
-				for i in range(5):
-					var ang := i * TAU / 5.0
-					var spoke := MeshInstance3D.new()
-					spoke.mesh = spoke_mesh
-					spoke.material_override = materials[dark_key]
-					spoke.position = rim.position + Vector3(sin(ang) * 0.105, signf(z) * 0.022, cos(ang) * 0.105)
-					spoke.rotation.y = ang
-					wheel.add_child(spoke)
-
-
-func build_van(at: Vector3, shell_key: String, seams_key: String, glass_key: String,
-		head_key: String, tail_key: String, plate_key: String, rubber_key: String, hub_key: String) -> void:
-	primitive(MeshKit.van_body_mesh(), at, shell_key)
-	# Sloped front windshield + side cab windows + rear cargo window
-	block(at + Vector3(1.42, 1.24, 0.0), Vector3(0.68, 0.045, 1.46), glass_key, Basis(Vector3.BACK, -0.82))
-	block(at + Vector3(1.94, 0.44, 0.0), Vector3(0.16, 0.18, 1.62), seams_key)
-	block(at + Vector3(-2.06, 0.44, 0.0), Vector3(0.16, 0.18, 1.66), seams_key)
-	block(at + Vector3(1.98, 0.68, 0.0), Vector3(0.04, 0.16, 0.74), seams_key)
-	block(at + Vector3(2.03, 0.43, 0.0), Vector3(0.015, 0.115, 0.32), plate_key)
-	for side in [-1.0, 1.0]:
-		var z := float(side) * 0.855
-		block(at + Vector3(0.86, 1.26, z * 0.96), Vector3(0.66, 0.48, 0.045), glass_key)
-		block(at + Vector3(-0.74, 1.36, z), Vector3(1.56, 0.48, 0.036), glass_key)
-		block(at + Vector3(-0.69, 1.06, z * 1.01), Vector3(0.035, 1.38, 0.030), seams_key)
-		block(at + Vector3(0.18, 1.05, z * 1.02), Vector3(0.15, 0.032, 0.055), seams_key)
-		block(at + Vector3(1.26, 1.15, z * 1.12), Vector3(0.10, 0.14, 0.18), seams_key)
-		block(at + Vector3(1.88, 0.66, z * 0.66), Vector3(0.06, 0.14, 0.26), head_key)
-		block(at + Vector3(-2.03, 0.72, z * 0.80), Vector3(0.04, 0.26, 0.14), tail_key)
-		for wx in [-1.34, 1.22]:
-			var tire := CylinderMesh.new()
-			tire.top_radius = 0.31
-			tire.bottom_radius = 0.31
-			tire.height = 0.20
-			tire.radial_segments = 16
-			primitive(tire, at + Vector3(wx, 0.31, z), rubber_key, Vector3(PI * 0.5, 0, 0))
-			var hub := CylinderMesh.new()
-			hub.top_radius = 0.17
-			hub.bottom_radius = 0.17
-			hub.height = 0.04
-			hub.radial_segments = 14
-			primitive(hub, at + Vector3(wx, 0.31, z * 1.11), hub_key, Vector3(PI * 0.5, 0, 0))
+				wheel.name = "RollingWheel%d%d" % [int(wx > 0.0), int(side > 0.0)]
 
 
 func build_potted_plant(at: Vector3, h: float, pot_key: String, trunk_key: String,
@@ -491,6 +796,44 @@ func build_ac_unit(x_face: float, y: float, z: float, body_key: String, grille_k
 		bar(Vector3(x_face - 0.02, y, z + bz), Vector3(x_face - 0.34, y, z + bz), 0.022, bracket_key)
 		bar(Vector3(x_face - 0.02, y, z + bz), Vector3(x_face - 0.02, y - 0.22, z + bz), 0.022, bracket_key)
 		bar(Vector3(x_face - 0.04, y - 0.18, z + bz), Vector3(x_face - 0.28, y, z + bz), 0.016, bracket_key)
+
+
+const RoadsidePlants = preload("res://street/roadside_plants.gd")
+
+func planted_strip(area: Rect2, soil_y: float, height: float, untrimmed := false) -> void:
+	if not area.has_area():
+		return
+	if not materials.has("RoadsideFoliage"):
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://street/roadside_plants.gdshader")
+		materials["RoadsideFoliage"] = mat
+	var soil := ink("PlantingSoil",Color("#574939"),3,.47)
+	var center := area.get_center()
+	block(Vector3(center.x,soil_y-.03,center.y),Vector3(area.size.x,.06,area.size.y),soil)
+	var along_x := area.size.x>area.size.y
+	var length := maxf(area.size.x,area.size.y)
+	var width := minf(area.size.x,area.size.y)
+	var rotation := Basis.IDENTITY if along_x else Basis(Vector3.UP,PI*.5)
+	var cols := maxi(1,roundi(length/.73))
+	var rows := maxi(1,roundi(width/.72))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(area)
+	for row in rows:
+		for i in cols:
+			var step := length/cols
+			var point := Vector3(center.x,soil_y,center.y)+rotation*Vector3(
+				step*(i+.5)-length*.5,0,width*((row+.5)/rows-.5))
+			var style := rng.randi_range(0,2)
+			var h := height*rng.randf_range(.78,1.18)
+			if untrimmed:
+				h *= rng.randf_range(.50,1.16)
+			elif rows>1 and row==0:
+				h *= .51
+			if i%13 in [6,7] and row==0:
+				style = 3
+			var frame := rotation*Basis(Vector3.UP,PI*(i%2)+rng.randf_range(-.16,.16))
+			var shape := Vector3(step/.76,h/.51,width/rows/.65)
+			mesh_batch(RoadsidePlants.clump(style),"Thicket%d"%style,point,"RoadsideFoliage",frame.scaled_local(shape))
 
 
 func build_shrub_mound(at: Vector3, scale_vec: Vector3, leaf_key: String,
@@ -585,20 +928,76 @@ func register_night_glow(key: String, day_glow: float, night_glow: float) -> voi
 	night_glow_materials.append({"material": mat, "day": day_glow, "night": night_glow})
 
 
-func register_storefront_sign(mat: ShaderMaterial, hours: Vector2, night_glow: float, day_glow: float = 0.22) -> void:
+const Prints = preload("res://street/market_prints.gd")
+
+func market_canvas(title: String, face: Vector3, size: Vector2, hours: Vector2,
+		yaw: float = 0., stripe := Color.TRANSPARENT) -> void:
+	var id := Prints.index_of(title)
+	assert(id >= 0, "Missing printed shop name " + title)
+	var awning := stripe.a>0.
+	var key := ("Awning_" if awning else "SignPrint_")+title+("_Side" if yaw!=0. else "")
+	if not materials.has(key):
+		var cloth := ShaderMaterial.new()
+		cloth.shader = preload("res://street/market_canvas.gdshader")
+		cloth.set_shader_parameter("prints",MarketAtlas)
+		cloth.set_shader_parameter("dirt",Textures.detail_for_finish(0))
+		var row := 1./Prints.rows()
+		cloth.set_shader_parameter("cell",Vector4(.5*(id%2)+.002,(floori(id*.5)+.024)*row,.496,.952*row))
+		cloth.set_shader_parameter("seed",id+.371)
+		cloth.set_shader_parameter("aspect",size.x/size.y)
+		cloth.set_shader_parameter("awning",awning)
+		cloth.set_shader_parameter("stripe",stripe)
+		materials[key] = cloth
+		if hours != Vector2.ZERO and not awning:
+			register_storefront_sign(cloth,hours,.31 if id<2 else .56,0.,Color("#ffe5bf"))
+	# The face stays nearly taut. The canopy folds over its projecting front tube.
+	var mesh := SurfaceTool.new()
+	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var columns := 120 if awning else maxi(32,ceili(size.x*20.))
+	var rows := 12 if awning else 6
+	for j in rows+1:
+		var v := float(j)/rows
+		for i in columns+1:
+			var u := float(i)/columns
+			var x := (u-.5)*size.x
+			var y := (.5-v)*size.y
+			var z := sin(PI*v)*(.005*sin(x*12.+v*4.+id)+.003*sin(32.*x-4.*v))
+			if awning:
+				var t := minf(1.,v*1.2)
+				var drop := maxf(0.,v*6.-5.)
+				y = -.134*t-.030*sin(t*PI)-drop*(.116+.031*sin(PI*fposmod(u*15.,1.)))
+				z = .711*t+.011*sin(x*19.+drop)
+			mesh.set_uv(Vector2(u,v))
+			mesh.add_vertex(Vector3(x,y,z))
+			if i>0 and j>0:
+				var a := (j-1)*(columns+1)+i-1
+				for index in [a,a+1,a+columns+1,a+1,a+columns+2,a+columns+1]:
+					mesh.add_index(index)
+	mesh.generate_normals()
+	mesh.generate_tangents()
+	primitive(mesh.commit(),face,key,Vector3(0,yaw,0))
+
+
+func register_storefront_sign(mat: ShaderMaterial, hours: Vector2, night_glow: float,
+		day_glow: float = 0.0, fill_color: Color = Color.TRANSPARENT) -> void:
 	mat.set_shader_parameter("glow", 0.0)
-	storefront_signs[mat] = {"hours": hours, "day": day_glow, "night": night_glow, "glow": 0.0, "labels": [] as Array[Label3D]}
+	storefront_signs[mat] = {
+		"hours": hours, "day": day_glow, "night": night_glow if fill_color.a > 0.0 else night_glow * 0.42,
+		"glow": 0.0, "night_amount": 0.0, "fill_color": fill_color,
+		"labels": {} as Dictionary[Label3D, Color], "cutaway_materials": [] as Array[ShaderMaterial],
+	}
 
 
-func storefront_sign_material(key: String, base: String, hours: Vector2, brightness: float = 0.90) -> String:
+func storefront_sign_material(key: String, base: String, hours: Vector2,
+		brightness: float = 0.90, day_glow: float = 0.0, fill_color: Color = Color("#ffe4b9")) -> String:
 	var mat := (materials[base] as ShaderMaterial).duplicate() as ShaderMaterial
 	materials[key] = mat
-	register_storefront_sign(mat, hours, brightness)
+	register_storefront_sign(mat, hours, brightness, day_glow, fill_color)
 	return key
 
 
 func lightbox_lettering(key: String, label: Label3D) -> void:
-	(storefront_signs[materials[key]].labels as Array[Label3D]).append(label)
+	storefront_signs[materials[key]].labels[label] = label.modulate
 
 
 func update_storefront_signs(hour: float, night_amount: float) -> void:
@@ -610,11 +1009,23 @@ func update_storefront_signs(hour: float, night_amount: float) -> void:
 		if hours.y < hours.x:
 			is_open = time >= hours.x or time < hours.y
 		var glow := lerpf(sign.day, sign.night, night_amount) if is_open else 0.0
-		if glow != sign.glow:
-			sign.glow = glow
-			mat.set_shader_parameter("glow", glow)
-			for label: Label3D in sign.labels:
-				label.shaded = not is_open
+		var lit_night := night_amount if is_open else 0.0
+		if glow == sign.glow and lit_night == sign.night_amount:
+			continue
+		sign.glow = glow
+		sign.night_amount = lit_night
+		var fill: Color = sign.fill_color
+		fill.a *= lit_night
+		mat.set_shader_parameter("glow", glow)
+		mat.set_shader_parameter("sign_fill", fill)
+		for local_material: ShaderMaterial in sign.cutaway_materials:
+			local_material.set_shader_parameter("glow", glow)
+			local_material.set_shader_parameter("sign_fill", fill)
+		for label: Label3D in sign.labels:
+			var ink_color: Color = sign.labels[label]
+			var brightness := lerpf(0.86, 0.74, lit_night)
+			label.modulate = Color(ink_color.r * brightness, ink_color.g * brightness, ink_color.b * brightness, ink_color.a)
+			label.shaded = not (is_open and lit_night > 0.08)
 
 
 func _add_night_lamp(at: Vector3, color: Color, energy: float, omni_range: float) -> void:
@@ -636,11 +1047,21 @@ func _add_night_spot(at: Vector3, aim: Basis, color: Color, energy: float, spot_
 	spot.spot_angle_attenuation = 0.65
 	spot.spot_attenuation = 0.72
 	spot.visible = false
+	_limit_light(spot)
 	section.add_child(spot)
 	night_lamps.append({"light": spot, "energy": energy})
 
 
+func _limit_light(light: Light3D) -> void:
+	light.shadow_enabled = false
+	light.distance_fade_enabled = true
+	light.distance_fade_begin = 18.0
+	light.distance_fade_length = 10.0
+
+
 func set_night_lighting(amount: float) -> void:
+	for mat: ShaderMaterial in foliage_materials:
+		mat.set_shader_parameter("night_amount", amount)
 	var enabled := amount > 0.01
 	for entry in night_lamps:
 		var light := entry.light as Light3D
@@ -651,9 +1072,92 @@ func set_night_lighting(amount: float) -> void:
 		if materials.has(key) and night_glow_materials.is_empty():
 			(materials[key] as ShaderMaterial).set_shader_parameter("glow", 1.25 * amount)
 	for glow_entry in night_glow_materials:
-		var mat := glow_entry.material as ShaderMaterial
-		if is_instance_valid(mat):
-			mat.set_shader_parameter("glow", lerpf(float(glow_entry.day), float(glow_entry.night), amount))
+		var level := lerpf(float(glow_entry.day), float(glow_entry.night), amount)
+		var mat_obj: Variant = glow_entry.material
+		if mat_obj is ShaderMaterial:
+			var smat := mat_obj as ShaderMaterial
+			if is_instance_valid(smat):
+				smat.set_shader_parameter("glow", level)
+		elif mat_obj is StandardMaterial3D:
+			var std_mat := mat_obj as StandardMaterial3D
+			if is_instance_valid(std_mat):
+				std_mat.emission_enabled = level > 0.005
+				std_mat.emission_energy_multiplier = level
+
+
+func build_street_tree_pit(at: Vector2, pavement_y: float) -> void:
+	const OUTER_SIZE := 1.28
+	const BRICK_WIDTH := 0.13
+	const BRICK_HEIGHT := 0.08
+	const BRICK_RADIUS := 0.028
+	const JOINT := 0.009
+	var half_outer := OUTER_SIZE * 0.5
+	var half_grate := half_outer - BRICK_WIDTH
+	var brick_y := pavement_y + 0.032
+	var bricks: Array[String] = [
+		ink("TreePitClayBrick", Color("#909295"), 10, 0.22),
+		ink("TreePitClayBrickLight", Color("#9b9da0"), 10, 0.21),
+		ink("TreePitClayBrickDark", Color("#85878a"), 10, 0.22),
+	]
+	var brick_variant := absi(roundi(at.x * 10.0 + at.y * 7.0))
+	var edge := half_outer - BRICK_WIDTH * 0.5
+	var long_step := OUTER_SIZE / 6.0
+	var short_step := half_grate * 2.0 / 5.0
+	for side: float in [-1.0, 1.0]:
+		var side_variant := brick_variant + int(side > 0.0)
+		for i in range(6):
+			var x := at.x - half_outer + (float(i) + 0.5) * long_step
+			rounded_block(Vector3(x, brick_y, at.y + side * edge),
+				Vector3(long_step - JOINT, BRICK_HEIGHT, BRICK_WIDTH - JOINT), BRICK_RADIUS, bricks[(side_variant + i) % 3])
+		for i in range(5):
+			var z := at.y - half_grate + (float(i) + 0.5) * short_step
+			rounded_block(Vector3(at.x + side * edge, brick_y, z),
+				Vector3(BRICK_WIDTH - JOINT, BRICK_HEIGHT, short_step - JOINT), BRICK_RADIUS, bricks[(side_variant + i * 2 + 1) % 3])
+
+	var soil := ink("TreePitSoil", Color("#594838"), 3, 0.31)
+	var grate := ink("TreePitGrate", Color("#505050"), 5, 0.16)
+	var frame := ink("TreePitGrateFrame", Color("#3c3c3c"), 5, 0.18)
+	var grate_bounds := Rect2(at - Vector2.ONE * half_grate, Vector2.ONE * half_grate * 2.0)
+	span(grate_bounds.position.x, grate_bounds.end.x, pavement_y - 0.012, pavement_y + 0.003,
+		grate_bounds.position.y, grate_bounds.end.y, soil)
+
+	var root := at + Vector2(sin(_tree_lean_seed(at)) * 0.085, 0.0)
+	var opening := Rect2(root - Vector2.ONE * 0.252, Vector2.ONE * 0.504)
+	var grate_y := pavement_y + 0.027
+	_tree_grate_frame(grate_bounds, grate_y, 0.026, frame)
+	_tree_grate_frame(opening, grate_y, 0.021, frame)
+	const RIB_WIDTH := 0.013
+	const DIVISIONS := 17
+	var bottom := grate_y - 0.010
+	var top := grate_y + 0.010
+	for i in range(1, DIVISIONS):
+		var fraction := float(i) / DIVISIONS
+		var x := lerpf(grate_bounds.position.x, grate_bounds.end.x, fraction)
+		var z := lerpf(grate_bounds.position.y, grate_bounds.end.y, fraction)
+		if x > opening.position.x and x < opening.end.x:
+			span(x - RIB_WIDTH * 0.5, x + RIB_WIDTH * 0.5, bottom, top, grate_bounds.position.y, opening.position.y, grate)
+			span(x - RIB_WIDTH * 0.5, x + RIB_WIDTH * 0.5, bottom, top, opening.end.y, grate_bounds.end.y, grate)
+		else:
+			span(x - RIB_WIDTH * 0.5, x + RIB_WIDTH * 0.5, bottom, top, grate_bounds.position.y, grate_bounds.end.y, grate)
+		# Set the crossing ribs just below the first set to keep their top faces from overlapping.
+		if z > opening.position.y and z < opening.end.y:
+			span(grate_bounds.position.x, opening.position.x, bottom, top - 0.001, z - RIB_WIDTH * 0.5, z + RIB_WIDTH * 0.5, grate)
+			span(opening.end.x, grate_bounds.end.x, bottom, top - 0.001, z - RIB_WIDTH * 0.5, z + RIB_WIDTH * 0.5, grate)
+		else:
+			span(grate_bounds.position.x, grate_bounds.end.x, bottom, top - 0.001, z - RIB_WIDTH * 0.5, z + RIB_WIDTH * 0.5, grate)
+
+
+func _tree_grate_frame(bounds: Rect2, y: float, width: float, key: String) -> void:
+	var center := bounds.get_center()
+	for side: float in [-1.0, 1.0]:
+		block(Vector3(center.x, y, center.y + side * (bounds.size.y - width) * 0.5),
+			Vector3(bounds.size.x, 0.027, width), key)
+		block(Vector3(center.x + side * (bounds.size.x - width) * 0.5, y, center.y),
+			Vector3(width, 0.027, bounds.size.y - width * 2.0), key)
+
+
+func _tree_lean_seed(at: Vector2) -> float:
+	return fmod(absf(at.x * 0.37 + at.y * 0.23), TAU)
 
 
 func build_organic_tree(at: Vector2, height: float, leaves: Array[String], foliage: Dictionary,
@@ -665,7 +1169,7 @@ func build_organic_tree(at: Vector2, height: float, leaves: Array[String], folia
 			block(Vector3(at.x + side * 0.62, 0.172, at.y), Vector3(0.05, 0.03, 1.28), curb_key)
 			block(Vector3(at.x, 0.172, at.y + side * 0.62), Vector3(1.24, 0.03, 0.05), curb_key)
 	var trunk_h := height * 0.68
-	var lean_seed := fmod(absf(at.x * 0.37 + at.y * 0.23), TAU)
+	var lean_seed := _tree_lean_seed(at)
 	primitive(MeshKit.curved_tree_trunk_mesh(trunk_h, lean_seed), Vector3(at.x, base_y, at.y), trunk_key)
 	var crown_anchor := Vector3(
 		at.x + sin(PI + lean_seed) * 0.085,
@@ -732,77 +1236,63 @@ func build_slatted_bench(at: Vector3, yaw: float, wood_key: String, iron_key: St
 		solid(at.x - reach, at.x + reach, at.z - depth, at.z + depth)
 
 
-func build_corner_trash_bin(at: Vector3, yaw: float, blue_key: String, green_key: String,
-		dark_key: String, metal_key: String) -> void:
-	var frame := Basis(Vector3.UP, yaw)
-	var xform := Transform3D(frame, at)
-	# Heavy filleted plinth base + center post + dual rounded-edge sorted barrels + curved rain canopy + ashtray
-	rounded_block(xform * Vector3(0.0, 0.03, 0.0), Vector3(0.90, 0.06, 0.40), 0.022, dark_key, frame)
-	for sx: float in [-0.39, 0.39]:
-		bar(xform * Vector3(sx, 0.05, 0.0), xform * Vector3(sx, 0.86, 0.0), 0.044, metal_key)
-	bar(xform * Vector3(0.0, 0.05, -0.14), xform * Vector3(0.0, 0.86, -0.14), 0.036, metal_key)
-	for side_idx in range(2):
-		var bx := -0.195 if side_idx == 0 else 0.195
-		var body_key := blue_key if side_idx == 0 else green_key
-		rounded_block(xform * Vector3(bx, 0.42, 0.02), Vector3(0.35, 0.66, 0.33), 0.028, body_key, frame)
-		rounded_block(xform * Vector3(bx, 0.76, 0.02), Vector3(0.37, 0.04, 0.35), 0.014, metal_key, frame)
-		rounded_block(xform * Vector3(bx, 0.61, 0.188), Vector3(0.24, 0.14, 0.018), 0.007, dark_key, frame)
-		rounded_block(xform * Vector3(bx, 0.36, 0.190), Vector3(0.20, 0.14, 0.008), 0.003, metal_key, frame)
-	# Curved galvanized hood + rounded top cigarette ashtray tray
-	var hood := primitive(MeshKit.bin_canopy_hood_mesh(0.88, 0.21), xform * Vector3(0.0, 0.86, 0.0), metal_key)
-	hood.basis = frame
-	rounded_block(xform * Vector3(0.0, 1.075, 0.0), Vector3(0.20, 0.032, 0.14), 0.011, dark_key, frame)
-	rounded_block(xform * Vector3(0.0, 1.095, 0.0), Vector3(0.16, 0.010, 0.10), 0.004, metal_key, frame)
+const MarketAtlas = preload("res://street/textures/signs/market_prints.png")
+
+func _curb_material(original: StandardMaterial3D) -> Material:
+	var key := original.resource_name
+	if key not in ["PoleCement","PoleSteel","BinBlue","BinGrey","BinCharcoal","BinGreen"]:
+		return null
+	if not materials.has(key):
+		var finish := ShaderMaterial.new()
+		finish.shader = preload("res://street/curb_finish.gdshader")
+		finish.set_shader_parameter("grit",Textures.detail_for_finish(0))
+		finish.set_shader_parameter("color",original.albedo_color)
+		finish.set_shader_parameter("pole",key=="PoleCement")
+		finish.set_shader_parameter("steel",key=="PoleSteel")
+		finish.set_shader_parameter("paper",MarketAtlas)
+		finish.set_shader_parameter("print_origin",Vector2(.5,1.-1./Prints.rows()))
+		materials[key] = finish
+	return materials[key]
+
+
+func _bin_stencil(at: Vector3, frame: Basis, category: int, size: float) -> void:
+	var key := "SignWaste%d" % category
+	if not materials.has(key):
+		var ink_mat := ShaderMaterial.new()
+		ink_mat.shader = preload("res://street/bin_stencil.gdshader")
+		ink_mat.set_shader_parameter("grit",Textures.detail_for_finish(0))
+		ink_mat.set_shader_parameter("atlas",MarketAtlas)
+		ink_mat.set_shader_parameter("offset",Vector2(.5+category*224./MarketAtlas.get_width(),1.-1./Prints.rows()))
+		materials[key] = ink_mat
+	var print_face := QuadMesh.new()
+	print_face.size = Vector2.ONE*size
+	var decal := primitive(print_face,at,key)
+	decal.basis = frame
+	decal.visibility_range_end = 22.
+
+
+func build_corner_trash_bin(at: Vector3, yaw: float, _blue_key: String, _green_key: String,
+		_dark_key: String, _metal_key: String) -> void:
+	var frame := Basis(Vector3.UP,yaw)
+	model_batch("sorting_bin",at,frame,42.,true)
+	for side in [-1.,1.]:
+		_bin_stencil(at+frame*Vector3(.198*side,.402,.169),frame,2 if side<0 else 0,.228)
 	var reach := absf(cos(yaw)) * 0.46 + absf(sin(yaw)) * 0.22
 	var depth := absf(sin(yaw)) * 0.46 + absf(cos(yaw)) * 0.22
 	solid(at.x - reach, at.x + reach, at.z - depth, at.z + depth)
 
 
-func build_wheeled_trash_bin(at: Vector3, yaw: float, body_key: String, lid_key: String,
-		dark_key: String, metal_key: String, label_text: String = "其他垃圾") -> void:
+func build_wheeled_trash_bin(at: Vector3, yaw: float, body_key: String, _lid_key: String,
+		_dark_key: String, _metal_key: String, label_text: String = "其他垃圾") -> void:
 	var frame := Basis(Vector3.UP, yaw)
-	var xform := Transform3D(frame, at)
-	var top_lid_key := body_key if lid_key.is_empty() else lid_key
-	var tire_key := dark_key
-	var stencil_col := Color("#f0efe8")
-	# Rear heavy steel axle + dual dished rubber caster wheels + rounded front bottom wear skids
-	bar(xform * Vector3(-0.30, 0.105, -0.21), xform * Vector3(0.30, 0.105, -0.21), 0.022, metal_key)
-	for wx: float in [-0.275, 0.275]:
-		var wheel_c := xform * Vector3(wx, 0.105, -0.21)
-		var wheel_axis := frame * Vector3(0.050, 0.0, 0.0)
-		tube(wheel_c - wheel_axis * 0.5, wheel_c + wheel_axis * 0.5, 0.205, tire_key)
-		var cap_c := xform * Vector3(wx + signf(wx) * 0.022, 0.105, -0.21)
-		var cap_axis := frame * Vector3(0.014, 0.0, 0.0)
-		tube(cap_c - cap_axis * 0.5, cap_c + cap_axis * 0.5, 0.115, metal_key)
-		rounded_block(xform * Vector3(wx * 0.62, 0.018, 0.18), Vector3(0.06, 0.036, 0.075), 0.012, tire_key, frame)
-	# Molded 240L EN-840 HDPE body (large R~9.5cm corners, front pilasters, side grips, comb-lift collar + gussets)
-	mesh_batch(MeshKit.wheeled_bin_body_mesh(), "WheeledBinBodyV2", at, body_key, frame)
-	# Molded hinged overlapping lid + central raised trapezoid crown + corner grip pads & finger ribs
-	mesh_batch(MeshKit.wheeled_bin_lid_mesh(), "WheeledBinLidV2", at, top_lid_key, frame)
-	for side_x: float in [-0.205, 0.205]:
-		rounded_block(xform * Vector3(side_x, 0.962, 0.305), Vector3(0.092, 0.020, 0.070), 0.008, top_lid_key, frame)
-		for ri in range(4):
-			var rx := side_x - 0.027 + float(ri) * 0.018
-			rounded_block(xform * Vector3(rx, 0.974, 0.305), Vector3(0.009, 0.008, 0.056), 0.003, top_lid_key, frame)
-	# Molded rear hinge knuckles & push handle rail
-	for hx: float in [-0.185, 0.185]:
-		rounded_block(xform * Vector3(hx, 0.946, -0.345), Vector3(0.044, 0.052, 0.110), 0.013, top_lid_key, frame)
-	bar(xform * Vector3(-0.21, 0.946, -0.388), xform * Vector3(0.21, 0.946, -0.388), 0.030, top_lid_key)
-	# Circular white litter-thrower pictogram aligned parallel to the tapered front belly + compact collar stencil badge
-	var emblem := Sprite3D.new()
-	emblem.texture = Textures.wheeled_bin_emblem_texture()
-	emblem.pixel_size = 0.00175
-	emblem.shaded = true
-	emblem.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-	emblem.basis = frame * Basis(Vector3.RIGHT, 0.084)
-	emblem.position = xform * Vector3(0.0, 0.50, 0.296)
-	section.add_child(emblem)
+	var model := "wheelie_green" if body_key.to_lower().contains("green") or label_text == "厨余垃圾" else "wheelie_black"
+	model_batch(model,at,frame,42.,true)
 	if not label_text.is_empty():
-		var collar_badge := label_text.left(4)
-		text_front(collar_badge, xform * Vector3(-0.14, 0.892, 0.391), 0.040, stencil_col, yaw)
-	var w_reach := absf(cos(yaw)) * 0.34 + absf(sin(yaw)) * 0.39
-	var w_depth := absf(sin(yaw)) * 0.34 + absf(cos(yaw)) * 0.39
-	solid(at.x - w_reach, at.x + w_reach, at.z - w_depth, at.z + w_depth)
+		var category := 2 if label_text=="可回收物" else (1 if label_text=="厨余垃圾" else 0)
+		_bin_stencil(at+frame*Vector3(0,.547,.288),frame*Basis(Vector3.RIGHT,.0852),category,.315)
+	var reach := absf(cos(yaw)) * 0.34 + absf(sin(yaw)) * 0.39
+	var depth := absf(sin(yaw)) * 0.34 + absf(cos(yaw)) * 0.39
+	solid(at.x - reach, at.x + reach, at.z - depth, at.z + depth)
 
 
 func build_guardrail_run(x0: float, x1: float, z: float, rail_key: String, _base_key: String,

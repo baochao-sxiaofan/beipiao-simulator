@@ -1,11 +1,12 @@
 @tool
 extends "res://street/street_scooter.gd"
 ## Realistic interior + signage kit for the West District vocational-school L-building
-## (school lobby, gym and bookstore). street_west_district.gd extends this file.
+## (school lobby, gym and bookstore). street_school.gd extends this file.
 
 const Layout = preload("res://street/street_layout.gd")
 const Glazing = preload("res://street/shop_glazing.gdshader")
 
+const Brush = preload("res://assets/MaShanZheng-Regular.ttf")
 const F1_TOP := 4.08
 const STOREY := 3.12
 const F2_TOP := F1_TOP + STOREY
@@ -27,6 +28,20 @@ var wd: Dictionary = {}
 var bold_font: Font
 var book_rng := RandomNumberGenerator.new()
 var _book_tones: Array[String] = []
+var trading_lights: Array[Dictionary] = []
+
+
+func _interior_light(pos: Vector3, color: Color, strength: float, reach: float, hours: Vector2) -> void:
+	var light := add_omni_light(pos,color,strength,reach)
+	trading_lights.append({"light":light,"hours":hours})
+
+
+func update_storefront_signs(hour: float, night_amount: float) -> void:
+	super.update_storefront_signs(hour,night_amount)
+	for entry in trading_lights:
+		var hours: Vector2 = entry.hours
+		entry.light.visible = hour >= hours.x and hour < hours.y
+
 
 
 # ==============================================================================
@@ -133,45 +148,15 @@ func book_stack(at: Vector3, count: int, yaw: float = 0.0) -> float:
 
 
 ## Full bookcase: `o` = front-left-bottom corner; runs `along`; faces along×UP.
-func bookcase(o: Vector3, along: Vector3, length: float, height: float, depth: float, tiers: int,
-		wood: String, trim: String, faceouts: bool = true) -> void:
-	var tones := book_tones()
-	var talker := ink("WdShelfTalker", Color("#f3eedf"), 0, 0.08)
-	var talker_red := ink("WdShelfTalkerRed", Color("#b8382e"), 0, 0.10)
-	var facing := along.cross(Vector3.UP)
-	var b := _shelf_basis(along)
-	var mid := o + along * (length * 0.5)
-	var plinth := 0.10
-	var up := Vector3.UP
-	block(mid + up * (height * 0.5) - facing * (depth - 0.012), Vector3(length, height, 0.024), wood, b)
-	block(mid + up * (plinth * 0.5) - facing * (depth * 0.5 + 0.02), Vector3(length, plinth, depth - 0.04), trim, b)
-	block(mid + up * (height - 0.03) - facing * (depth * 0.5 - 0.02), Vector3(length + 0.04, 0.06, depth + 0.04), wood, b)
-	var bays := maxi(1, int(round(length / 0.9)))
-	var bay_w := length / float(bays)
-	for k in range(bays + 1):
-		block(o + along * (float(k) * bay_w) + up * (height * 0.5) - facing * (depth * 0.5),
-			Vector3(0.030, height, depth), wood, b)
-	var gap := (height - plinth - 0.06) / float(tiers)
-	for tier in range(tiers):
-		var y := plinth + float(tier) * gap
-		block(mid + up * (y + 0.011) - facing * (depth * 0.5), Vector3(length, 0.022, depth), wood, b)
-		block(mid + up * (y + 0.012) + facing * 0.004, Vector3(length, 0.032, 0.012), trim, b)
-		for k in range(bays):
-			var row_len := bay_w - 0.034
-			var row_o := o + along * (float(k) * bay_w + 0.017) + up * (y + 0.022)
-			var max_h := minf(gap - 0.045, 0.30)
-			if faceouts and tier >= 1 and tier <= 4 and book_rng.randf() < 0.16:
-				var fw := minf(0.19, row_len * 0.30)
-				var fh := minf(max_h - 0.02, 0.25)
-				face_out_book(row_o + along * (fw * 0.5 + 0.02), along, fw, fh, tones[book_rng.randi() % tones.size()])
-				face_out_book(row_o + along * (fw * 1.5 + 0.05), along, fw, fh, tones[book_rng.randi() % tones.size()])
-				book_row(row_o + along * (fw * 2.0 + 0.09), along, row_len - fw * 2.0 - 0.09, max_h, depth - 0.05)
-			else:
-				book_row(row_o, along, row_len, max_h, depth - 0.05, book_rng.randf_range(0.80, 1.0))
-			if book_rng.randf() < 0.07:
-				var tk := row_o + along * (row_len * 0.68) + facing * 0.016 - up * 0.04
-				block(tk, Vector3(0.085, 0.060, 0.003), talker, b)
-				block(tk + up * 0.022 + facing * 0.002, Vector3(0.085, 0.016, 0.002), talker_red, b)
+func bookcase(o: Vector3, along: Vector3, length: float, height: float, depth: float, _tiers: int,
+		_wood: String, _trim: String, _faceouts: bool = true) -> void:
+	var placement := _shelf_basis(along) * Basis.from_scale(Vector3(length / 2.27, height / 2.04, depth / 0.40))
+	model_batch("bookcase_stocked", o + along * (length * 0.5), placement, 40.0, false)
+	if o.y < 0.40:
+		var front := Vector2(o.x, o.z)
+		var rear_end := o + along * length - along.cross(Vector3.UP) * depth
+		var area := Rect2(front, Vector2(rear_end.x, rear_end.z) - front).abs()
+		solid(area.position.x, area.end.x, area.position.y, area.end.y)
 
 
 func _text3d(value: String, at: Vector3, size: float, depth: float, key: String, orientation: Vector3 = Vector3.ZERO) -> void:
@@ -214,10 +199,11 @@ func _bay_qiming_bookstore(x0: float, x1: float, front: float) -> void:
 	var walnut := ink("WdSisypheWalnut", Color("#5b3b26"), 5, 0.22)
 	var walnut_dark := ink("WdSisypheWalnutDark", Color("#3e281a"), 5, 0.22)
 	var british_green := ink("WdSisypheGreen", Color("#223a2f"), 5, 0.18)
+	var sign_backing := storefront_sign_material("WdBookSignBacking", british_green, hours, 0.56, 0.0)
 	var warm_cream := ink("WdSisypheWall", Color("#d8ccb2"), 0, 0.16)
 	var burgundy := ink("WdSisypheRed", Color("#8c322b"), 5, 0.20)
-	var poster_cyan := ink("WdBookPosterCyan", Color("#57a6c2"), 0, 0.12)
-	var easel_orange := ink("WdEaselTerracotta", Color("#c25236"), 5, 0.16)
+	var poster_cyan := ink("WdBookPosterCyan", Color("#d3bd92"), 0, 0.12)
+	var easel_orange := ink("WdEaselTerracotta", Color("#60442c"), 5, 0.16)
 	var oak_floor := ink("WdBookOakFloor", Color("#7d5c3e"), 5, 0.22)
 	var plank_seam := ink("WdBookPlankSeam", Color("#4a3323"), 0, 0.20)
 	var marble := ink("WdBookCounterMarble", Color("#e4ded2"), 10, 0.10)
@@ -226,57 +212,57 @@ func _bay_qiming_bookstore(x0: float, x1: float, front: float) -> void:
 	var screen := ink("WdBookPosScreen", Color("#9fc4d8"), 0, 0.06)
 	materials[screen].set_shader_parameter("glow", 0.6)
 
-	# --- FACADE: dark-green spandrel, arched golden portal sign ---
-	block(Vector3(mid, 3.46, front + 0.04), Vector3(w, 0.88, 0.12), british_green)
-	var d_x0 := mid - 1.12
-	var d_x1 := mid + 1.12
-	for px: float in [d_x0 - 0.18, d_x1 + 0.18]:
-		span(px - 0.18, px + 0.18, 0.15, 3.12, front - 0.22, front + 0.24, british_green)
-		block(Vector3(px, 1.65, front + 0.255), Vector3(0.22, 2.35, 0.02), wd.book_green)
-		block(Vector3(px, 0.30, front + 0.25), Vector3(0.38, 0.30, 0.03), walnut_dark)
-	for side_s: float in [-1.0, 1.0]:
-		var bx := mid + side_s * 1.08
-		var mini_x := 0.0
-		while mini_x < 0.62:
-			var th := book_rng.randf_range(0.03, 0.06)
-			var mh := book_rng.randf_range(0.22, 0.34)
-			block(Vector3(bx + side_s * (mini_x + th * 0.5), 3.38 + mh * 0.5, front + 0.18), Vector3(th, mh, 0.14),
-				tones[book_rng.randi() % tones.size()])
-			mini_x += th + 0.004
-	var arch_segs := 11
-	for ai in range(arch_segs):
-		var t := lerpf(-1.0, 1.0, float(ai) / float(arch_segs - 1))
-		var ax := mid + t * 1.42
-		var ay := 3.18 - t * t * 0.26
-		var tilt := -atan(2.0 * t * 0.26 / 1.42)
-		block(Vector3(ax, ay, front + 0.28), Vector3(0.32, 0.26, 0.14), british_green, Basis(Vector3.BACK, tilt))
-		block(Vector3(ax, ay + 0.14, front + 0.29), Vector3(0.32, 0.035, 0.16), gold_ink, Basis(Vector3.BACK, tilt))
-	var arch_chars := ["启", "明", "书", "店"]
-	for ci in range(arch_chars.size()):
-		var t := lerpf(-0.72, 0.72, float(ci) / float(arch_chars.size() - 1))
-		_text3d(arch_chars[ci], Vector3(mid + t * 1.18, 3.60 - t * t * 0.14, front + 0.28), 0.44, 0.045,
-			gold_glow, Vector3(0, 0, -t * 0.16))
-	var subtitle := storefront_sign_material("WdBookSubtitleFace", british_green, hours)
-	block(Vector3(mid, 2.86, front + 0.22), Vector3(2.18, 0.34, 0.10), subtitle)
-	lightbox_lettering(subtitle, text_front("启明书店  ·  阅读空间", Vector3(mid, 2.94, front + 0.285), 0.14, Color("#f2e3b8"), 0.0, bold_font))
-	lightbox_lettering(subtitle, text_front("QIMING BOOKS & COFFEE", Vector3(mid, 2.76, front + 0.285), 0.095, Color("#d4c39c"), 0.0, bold_font))
-
+	# Timber fascia with recessed panels, brass lines and a deep central doorway.
+	_add_night_spot(Vector3(mid,2.9,front+.425),Basis.looking_at(Vector3(0,-1,.36)),Color("#ffcd86"),1.8,5.3,61.)
+	var d_x0 := mid-.91
+	var d_x1 := mid+.91
+	span(x0,x1,2.95,4.07,front-.08,front+.245,walnut)
+	for j in 49:
+		block(Vector3(x0+(j+.5)*w/49.,3.51,front+.265),Vector3(.104,1.,.06),walnut_dark)
+	beveled_panel(Vector3(mid,3.51,front+.33),Vector3(3.62,.956,.083),.028,gold_ink)
+	beveled_panel(Vector3(mid,3.51,front+.381),Vector3(3.552,.894,.044),.015,sign_backing)
+	_brush_title("启 明 书 店",Vector3(mid,3.609,front+.439),.61,gold_glow)
+	text_front("Q I M I N G    B O O K S",Vector3(mid,3.185,front+.425),.102,Color("#cfb983"),0.,bold_font)
+	for h: float in [2.951,4.05]:
+		block(Vector3(mid,h,front+.219),Vector3(w,.086,.615),walnut_dark)
+		block(Vector3(mid,h+.015,front+.534),Vector3(w,.021,.021),gold_ink)
+	for side: float in [-1.,1.]:
+		for offset: float in [1.017,w*.5-.093]:
+			var px := mid+offset*side
+			block(Vector3(px,1.54,front+.027),Vector3(.185,2.82,.35),walnut)
+			block(Vector3(px,1.58,front+.212),Vector3(.117,2.37,.038),british_green)
+			for y: float in [.29,2.81]:
+				block(Vector3(px,y,front+.051),Vector3(.202,.25,.41),walnut_dark)
+				block(Vector3(px,y,front+.261),Vector3(.204,.032,.02),gold_ink)
+		var x := mid+side*.454
+		block(Vector3(x,1.43,front-.135),Vector3(.889,2.46,.021),"GlazedStorefront")
+		for fx: float in [x-.435,x+.435]:
+			block(Vector3(fx,1.43,front-.134),Vector3(.047,2.47,.084),walnut)
+		for y: float in [.31,2.63]:
+			block(Vector3(x,y,front-.134),Vector3(.89,.11,.084),walnut)
+		tube(Vector3(mid+side*.101,.926,front-.069),Vector3(mid+side*.101,1.68,front-.069),.034,gold_ink)
+		for y: float in [.96,1.648]:
+			tube(Vector3(mid+side*.101,y,front-.149),Vector3(mid+side*.101,y,front-.06),.029,gold_ink)
+	block(Vector3(mid,2.795,front-.07),Vector3(1.86,.27,.086),sign_backing)
+	text_front("每日 09:00 — 22:00",Vector3(mid,2.79,front-.016),.085,Color("#decda1"),0.,bold_font)
+	solid(d_x0,d_x1,front-.164,front-.093)
 	# --- INTERIOR SHELL: oak plank floor, dark ceiling, walnut beams, track spots ---
-	span(x0, x1, 0.15, 0.19, rear_z, front + 0.08, oak_floor)
+	var x1_in := x1 - 0.16
+	span(x0, x1_in, 0.15, 0.19, rear_z, front + 0.08, oak_floor)
 	var lane := 0.16
-	var lanes := int(w / lane)
+	var lanes := int((x1_in - x0) / lane)
 	for li in range(1, lanes):
 		var lx := x0 + float(li) * lane
 		block(Vector3(lx, 0.1915, (rear_z + front) * 0.5), Vector3(0.006, 0.004, front - rear_z), plank_seam)
 		for j in range(2):
 			var jz := lerpf(rear_z + 0.4, front - 0.4, book_rng.randf())
 			block(Vector3(lx + lane * 0.5, 0.1915, jz), Vector3(lane, 0.004, 0.006), plank_seam)
-	span(x0, x1, 3.00, F1_TOP, rear_z, front + 0.02, british_green)
+	span(x0, x1_in, 3.00, F1_TOP, rear_z, front + 0.02, british_green)
 	for bz: float in [front - 1.4, front - 3.0, front - 4.6]:
-		block(Vector3(mid, 2.94, bz), Vector3(w - 0.20, 0.12, 0.16), walnut)
+		block(Vector3(mid, 2.94, bz), Vector3(w - 0.56, 0.12, 0.16), walnut)
 	span(x0, x0 + 0.12, 0.19, 3.00, rear_z, front - 0.04, warm_cream)
-	span(x1 - 0.12, x1, 0.19, 3.00, rear_z, front - 0.04, warm_cream)
-	span(x0, x1, 0.19, 3.00, rear_z, rear_z + 0.14, warm_cream)
+	span(x1_in - 0.12, x1_in, 0.19, 3.00, rear_z, front - 0.04, warm_cream)
+	span(x0, x1_in, 0.19, 3.00, rear_z, rear_z + 0.14, warm_cream)
 	# Black track rails with warm spot heads aimed at the wall cases
 	for tx: float in [x0 + 1.05, x1 - 1.05]:
 		block(Vector3(tx, 2.975, (rear_z + front) * 0.5 - 0.5), Vector3(0.04, 0.03, 4.6), black)
@@ -298,8 +284,8 @@ func _bay_qiming_bookstore(x0: float, x1: float, front: float) -> void:
 			primitive(lamp_sphere, Vector3(mid, 2.52, ch_z) + loff, wd.warm_glow)
 	for lx: float in [mid - 0.55, mid + 0.55]:
 		block(Vector3(lx, 2.74, front - 0.06), Vector3(0.20, 0.025, 0.20), wd.warm_glow)
-	add_omni_light(Vector3(mid, 2.38, front - 2.15), Color("#ffd16a"), 1.35, 6.2)
-	add_omni_light(Vector3(mid + 1.15, 2.38, front - 4.35), Color("#ffca5e"), 1.20, 5.8)
+	_interior_light(Vector3(mid, 2.38, front - 2.15), Color("#ffd16a"), 1.35, 6.2,hours)
+	_interior_light(Vector3(mid + 1.15, 2.38, front - 4.35), Color("#ffca5e"), 1.20, 5.8,hours)
 
 	# --- 1. BACK WALL: floor-to-frieze walnut bookcases filled with real spines ---
 	var case_h := 2.36
@@ -328,8 +314,8 @@ func _bay_qiming_bookstore(x0: float, x1: float, front: float) -> void:
 
 	# --- 3. DOUBLE-SIDED ISLANDS (left full length, right shortened for the cashier) ---
 	var island_specs := [
-		[mid - 1.92, rear_z + 1.65, "文学 · 小说"],
-		[mid + 1.92, rear_z + 2.75, "人文 · 社科"],
+		[mid - 1.68, rear_z + 1.65, "文学 · 小说"],
+		[mid + 1.68, rear_z + 2.75, "人文 · 社科"],
 	]
 	var iz1 := front - 1.75
 	for spec in island_specs:
@@ -432,75 +418,55 @@ func _bay_qiming_bookstore(x0: float, x1: float, front: float) -> void:
 		block(st + Vector3(sx, 0.22, -0.02), Vector3(0.025, 0.44, 0.30), walnut_dark)
 	_potted_plant(Vector3(x0 + 0.95, 0.19, rear_z + 1.05), 1.30)
 
-	# --- 6. CURVED BOW FRENCH-GRID SHOWCASE WINDOWS (left & right) ---
-	for side_s: float in [-1.0, 1.0]:
-		var bow_cx := (x0 + 1.24) if side_s < 0.0 else (x1 - 1.24)
-		var bow_cz := front - 0.08
-		var rx := 1.14
-		var rz := 0.64
-		var bow_segs := 8
-		var b_base := _cyl(Vector3(bow_cx, 0.37, bow_cz), 1.0, 1.0, 0.44, british_green, 20)
-		b_base.scale = Vector3(rx, 1.0, rz)
-		var b_top := _cyl(Vector3(bow_cx, 3.24, bow_cz), 1.0, 1.0, 0.56, british_green, 20)
-		b_top.scale = Vector3(rx + 0.04, 1.0, rz + 0.04)
-		var b_rim := _cyl(Vector3(bow_cx, 3.55, bow_cz), 1.0, 1.0, 0.07, gold_ink, 20)
-		b_rim.scale = Vector3(rx + 0.08, 1.0, rz + 0.08)
-		var b_kick := _cyl(Vector3(bow_cx, 0.56, bow_cz), 1.0, 1.0, 0.05, gold_ink, 20)
-		b_kick.scale = Vector3(rx + 0.015, 1.0, rz + 0.015)
-		for si in range(bow_segs):
-			var a0 := lerpf(-PI * 0.46, PI * 0.46, float(si) / float(bow_segs))
-			var a1 := lerpf(-PI * 0.46, PI * 0.46, float(si + 1) / float(bow_segs))
-			var p0 := Vector3(bow_cx + sin(a0) * rx, 0.0, bow_cz + cos(a0) * rz)
-			var p1 := Vector3(bow_cx + sin(a1) * rx, 0.0, bow_cz + cos(a1) * rz)
-			var pm := (p0 + p1) * 0.5
-			var seg_w := p0.distance_to(p1) + 0.02
-			var tang := (p1 - p0).normalized()
-			var sb := Basis(Vector3.UP, atan2(-tang.z, tang.x))
-			block(Vector3(pm.x, 1.78, pm.z), Vector3(seg_w, 2.34, 0.016), "GlazedStorefront", sb)
-			for hy: float in [0.60, 1.18, 1.78, 2.38, 2.95]:
-				block(Vector3(pm.x, hy, pm.z + 0.01), Vector3(seg_w + 0.01, 0.036, 0.045), walnut, sb)
-			if si % 2 == 0:
-				block(Vector3(p0.x, 1.78, p0.z + 0.01), Vector3(0.042, 2.38, 0.052), walnut, sb)
-		var motto := ["R", "E", "A", "D", " ", "·", " ", "T", "H", "I", "N", "K"] if side_s < 0.0 else ["Q", "I", "M", "I", "N", "G", " ", "B", "O", "O", "K", "S"]
-		for mi in range(motto.size()):
-			var am := lerpf(-0.98, 0.98, float(mi) / float(motto.size() - 1))
-			var norm_yaw := atan2(sin(am) * rz, cos(am) * rx)
-			text_front(motto[mi], Vector3(bow_cx + sin(am) * (rx + 0.055), 3.24, bow_cz + cos(am) * (rz + 0.055)),
-				0.145, Color("#f2d894"), norm_yaw, bold_font)
+	# Recessed oak-lined display windows and lit book ledges.
+	for side_s: float in [-1.,1.]:
+		var window_x := mid+side_s*2.003
+		var window_z := front-.378
+		var rx := .91
+		var rz := .489
+		block(Vector3(window_x,.37,front-.133),Vector3(1.85,.45,.57),british_green)
+		block(Vector3(window_x,.555,front-.117),Vector3(1.85,.037,.585),gold_ink)
+		block(Vector3(window_x,1.745,front+.091),Vector3(1.825,2.31,.015),"GlazedStorefront")
+		for y: float in [.612,2.444,2.913]:
+			block(Vector3(window_x,y,front+.103),Vector3(1.85,.058,.077),walnut)
+		for dx: float in [-.47,0.,.47]:
+			block(Vector3(window_x+dx,2.68,front+.104),Vector3(.037,.46,.077),walnut)
+		block(Vector3(window_x,2.68,front-.01),Vector3(1.79,.43,.06),british_green)
+		text_front("文 学  ·  社 科" if side_s<0 else "童 书  ·  教 辅",Vector3(window_x,2.675,front+.042),.119,Color("#e4cd99"),0.,bold_font)
 		for off_x: float in [-0.42, 0.0, 0.42]:
 			var ly := 2.48 if off_x == 0.0 else 2.24
-			bar(Vector3(bow_cx + off_x, 2.95, bow_cz + 0.24), Vector3(bow_cx + off_x, ly, bow_cz + 0.24), 0.014, gold_ink)
-			primitive(lamp_sphere, Vector3(bow_cx + off_x, ly - 0.06, bow_cz + 0.24), wd.warm_glow)
+			bar(Vector3(window_x + off_x, 2.95, window_z + 0.24), Vector3(window_x + off_x, ly, window_z + 0.24), 0.014, gold_ink)
+			primitive(lamp_sphere, Vector3(window_x + off_x, ly - 0.06, window_z + 0.24), wd.warm_glow)
 		# Lower display ledge: face-out covers + small piles
-		block(Vector3(bow_cx, 0.62, bow_cz + 0.16), Vector3(1.65, 0.05, 0.62), paint.wood_light)
+		block(Vector3(window_x, 0.62, window_z + 0.16), Vector3(1.65, 0.05, 0.62), paint.wood_light)
 		for fi in range(4):
-			var fx := lerpf(bow_cx - 0.60, bow_cx + 0.60, float(fi) / 3.0)
-			face_out_book(Vector3(fx, 0.645, bow_cz + 0.36 - absf(fx - bow_cx) * 0.25), Vector3.RIGHT, 0.17, 0.25,
+			var fx := lerpf(window_x - 0.60, window_x + 0.60, float(fi) / 3.0)
+			face_out_book(Vector3(fx, 0.645, window_z + 0.36 - absf(fx - window_x) * 0.25), Vector3.RIGHT, 0.17, 0.25,
 				tones[book_rng.randi() % tones.size()], 0.18)
-			book_stack(Vector3(fx + 0.10, 0.645, bow_cz + 0.02), book_rng.randi_range(2, 4), 0.2)
+			book_stack(Vector3(fx + 0.10, 0.645, window_z + 0.02), book_rng.randi_range(2, 4), 0.2)
 		if side_s < 0.0:
 			# Vintage typewriter on an upper walnut shelf + a short row of spines
-			block(Vector3(bow_cx, 1.82, bow_cz + 0.04), Vector3(1.40, 0.05, 0.42), walnut)
-			block(Vector3(bow_cx + 0.10, 1.95, bow_cz + 0.06), Vector3(0.46, 0.16, 0.32), black)
-			block(Vector3(bow_cx + 0.10, 2.07, bow_cz - 0.04), Vector3(0.50, 0.06, 0.06), black)
-			block(Vector3(bow_cx + 0.10, 2.14, bow_cz - 0.02), Vector3(0.30, 0.16, 0.012), wd.white, Basis(Vector3.RIGHT, -0.22))
+			block(Vector3(window_x, 1.82, window_z + 0.04), Vector3(1.40, 0.05, 0.42), walnut)
+			block(Vector3(window_x + 0.10, 1.95, window_z + 0.06), Vector3(0.46, 0.16, 0.32), black)
+			block(Vector3(window_x + 0.10, 2.07, window_z - 0.04), Vector3(0.50, 0.06, 0.06), black)
+			block(Vector3(window_x + 0.10, 2.14, window_z - 0.02), Vector3(0.30, 0.16, 0.012), wd.white, Basis(Vector3.RIGHT, -0.22))
 			for ky in range(3):
 				for kx in range(7):
-					_cyl(Vector3(bow_cx - 0.05 + float(kx) * 0.05, 1.98 + float(ky) * 0.012, bow_cz + 0.12 + float(ky) * 0.035),
+					_cyl(Vector3(window_x - 0.05 + float(kx) * 0.05, 1.98 + float(ky) * 0.012, window_z + 0.12 + float(ky) * 0.035),
 						0.014, 0.014, 0.012, chrome, 8)
-			book_row(Vector3(bow_cx - 0.66, 1.845, bow_cz + 0.24), Vector3.RIGHT, 0.36, 0.24, 0.20)
+			book_row(Vector3(window_x - 0.66, 1.845, window_z + 0.24), Vector3.RIGHT, 0.36, 0.24, 0.20)
 		else:
 			# Bistro table with brass lamp + framed print
-			block(Vector3(bow_cx + 0.22, 1.24, bow_cz + 0.12), Vector3(0.62, 0.04, 0.56), walnut)
-			bar(Vector3(bow_cx + 0.22, 0.64, bow_cz + 0.12), Vector3(bow_cx + 0.22, 1.22, bow_cz + 0.12), 0.04, walnut)
-			bar(Vector3(bow_cx + 0.22, 1.26, bow_cz + 0.12), Vector3(bow_cx + 0.22, 1.66, bow_cz + 0.12), 0.025, british_green)
-			_cyl(Vector3(bow_cx + 0.22, 1.72, bow_cz + 0.12), 0.12, 0.20, 0.24, wd.warm_glow, 14)
-			book_stack(Vector3(bow_cx + 0.05, 1.26, bow_cz + 0.20), 3, 0.3)
-			_cyl(Vector3(bow_cx + 0.40, 1.30, bow_cz + 0.24), 0.04, 0.035, 0.08, wd.white, 10)
-			block(Vector3(bow_cx - 0.36, 1.88, bow_cz - 0.12), Vector3(0.46, 0.58, 0.03), gold_ink)
-			block(Vector3(bow_cx - 0.36, 1.88, bow_cz - 0.10), Vector3(0.38, 0.50, 0.02), warm_cream)
-			block(Vector3(bow_cx - 0.36, 1.92, bow_cz - 0.088), Vector3(0.26, 0.30, 0.004), wd.ebike_fascia)
-		solid(bow_cx - rx, bow_cx + rx, front - 0.15, bow_cz + rz)
+			block(Vector3(window_x + 0.22, 1.24, window_z + 0.12), Vector3(0.62, 0.04, 0.56), walnut)
+			bar(Vector3(window_x + 0.22, 0.64, window_z + 0.12), Vector3(window_x + 0.22, 1.22, window_z + 0.12), 0.04, walnut)
+			bar(Vector3(window_x + 0.22, 1.26, window_z + 0.12), Vector3(window_x + 0.22, 1.66, window_z + 0.12), 0.025, british_green)
+			_cyl(Vector3(window_x + 0.22, 1.72, window_z + 0.12), 0.12, 0.20, 0.24, wd.warm_glow, 14)
+			book_stack(Vector3(window_x + 0.05, 1.26, window_z + 0.20), 3, 0.3)
+			_cyl(Vector3(window_x + 0.40, 1.30, window_z + 0.24), 0.04, 0.035, 0.08, wd.white, 10)
+			block(Vector3(window_x - 0.36, 1.88, window_z - 0.12), Vector3(0.46, 0.58, 0.03), gold_ink)
+			block(Vector3(window_x - 0.36, 1.88, window_z - 0.10), Vector3(0.38, 0.50, 0.02), warm_cream)
+			block(Vector3(window_x - 0.36, 1.92, window_z - 0.088), Vector3(0.26, 0.30, 0.004), wd.ebike_fascia)
+		solid(window_x - rx, window_x + rx, front - 0.15, window_z + rz)
 
 	# --- 7. Entrance: crimson welcome mat + red-framed poster easel ---
 	block(Vector3(mid, 0.198, front - 0.15), Vector3(1.56, 0.015, 0.78), burgundy)
@@ -516,7 +482,7 @@ func _bay_qiming_bookstore(x0: float, x1: float, front: float) -> void:
 	pt_lbl.basis = eb * Basis(Vector3.RIGHT, -0.08)
 	solid(ep.x - 0.38, ep.x + 0.38, ep.z - 0.22, ep.z + 0.22)
 
-	# Perimeter collision (central entrance & aisles stay walkable)
+	# Perimeter and display furniture
 	solid(x0, x0 + 0.52, rear_z, front)
 	solid(x1 - 0.52, x1, rear_z, front)
 	solid(x0, x1, rear_z, rear_z + 0.65)
@@ -536,7 +502,6 @@ func _bay_lijian_gym(x0: float, x1: float, front: float) -> void:
 	var rubber_seam := ink("WdGymFloorSeam", Color("#2a2d30"), 0, 0.20)
 	var turf_green := ink("WdGymTurfGreen", Color("#3c5e42"), 3, 0.26)
 	var mirror_glass := ink("WdGymMirror", Color("#b8c2c4"), 4, 0.08)
-	var frost_stripe := ink("WdGymFrostStripe", Color("#d8dbd8"), 0, 0.12)
 	var poster_bg := ink("WdGymPosterDark", Color("#25292e"), 5, 0.16)
 	var plate_red := ink("WdGymPlateRed", Color("#b83930"), 5, 0.18)
 	var plate_blue := ink("WdGymPlateBlue", Color("#2f5f8f"), 5, 0.18)
@@ -544,28 +509,37 @@ func _bay_lijian_gym(x0: float, x1: float, front: float) -> void:
 	var tv_screen := ink("WdGymTVScreen", Color("#4a6d85"), 0, 0.08)
 	materials[tv_screen].set_shader_parameter("glow", 0.45)
 
-	# --- 1. Matte Charcoal-Black Fascia + 3D Dumbbell Icon + Channel-Letter Sign + Downlights ---
-	block(Vector3(mid, 3.46, front + 0.08), Vector3(w, 0.84, 0.16), wd.gym_dark)
-	block(Vector3(mid, 3.89, front + 0.10), Vector3(w + 0.04, 0.045, 0.22), gunmetal)
-	block(Vector3(mid, 3.03, front + 0.10), Vector3(w + 0.04, 0.035, 0.20), gunmetal)
-	# 3 small sign downwash gooseneck spotlights along the top fascia edge
-	for slx: float in [x0 + 1.35, mid, x1 - 1.35]:
-		bar(Vector3(slx, 3.90, front + 0.12), Vector3(slx, 3.94, front + 0.38), 0.022, paint.dark)
-		block(Vector3(slx, 3.91, front + 0.39), Vector3(0.11, 0.045, 0.08), paint.dark)
-		block(Vector3(slx, 3.885, front + 0.39), Vector3(0.08, 0.015, 0.05), paint.silver)
-	# 3D White Dumbbell Icon + Channel Letters
-	var icon_x := mid - 2.02
-	var icon_y := 3.52
-	var icon_z := front + 0.175
-	block(Vector3(icon_x, icon_y, icon_z), Vector3(0.42, 0.055, 0.03), wd.white)
-	for dx: float in [-0.18, 0.18]:
-		block(Vector3(icon_x + dx, icon_y, icon_z), Vector3(0.058, 0.34, 0.035), wd.white)
-	for dx: float in [-0.26, 0.26]:
-		block(Vector3(icon_x + dx, icon_y, icon_z), Vector3(0.050, 0.22, 0.035), wd.gym_accent)
-	var letters := storefront_sign_material("WdGymSignLetters", wd.white, Vector2(8.0, 22.0), 1.16)
-	_text3d("力 健 健 身 房", Vector3(mid + 0.36, 3.54, front + 0.175), 0.38, 0.035, letters)
-	text_front("LIJIAN FITNESS CLUB  ·  有氧 / 力量 / 私教", Vector3(mid + 0.36, 3.20, front + 0.178), 0.105, Color("#c8c4b8"), 0.0, bold_font)
-
+	# Folded orange sheet wraps the entry. Ribbed black cladding returns over the glass.
+	var hours := Vector2(8.,22.)
+	var orange := storefront_sign_material("WdGymSignBacking",wd.gym_accent,hours,.55)
+	var letters := storefront_sign_material("WdGymSignLetters",wd.white,hours,1.55,0.,Color.TRANSPARENT)
+	var door := x0+w*.125
+	span(x0,x1,3.,4.042,front-.082,front+.231,wd.gym_dark)
+	for i in 57:
+		block(Vector3(x0+2.086+.091*i,3.492,front+.247),Vector3(.046,.97,.071),gunmetal)
+	block(Vector3(door+.065,3.51,front+.237),Vector3(1.996,1.023,.206),orange)
+	for px: float in [x0+.073,x0+w*.25+.052]:
+		block(Vector3(px,1.61,front+.061),Vector3(.15,2.88,.35),orange)
+		block(Vector3(px,.334,front+.071),Vector3(.153,.334,.36),gunmetal)
+	for i in 3:
+		block(Vector3(door-.26+i*.264,3.56,front+.364),Vector3(.164,.49,.062),letters,Basis(Vector3.BACK,-.424))
+	lightbox_lettering(letters,text_front("LIJIAN",Vector3(door,3.187,front+.386),.126,Color("#e5deca"),0.,bold_font))
+	_text3d("力 健 健 身 房",Vector3(mid+.903,3.561,front+.352),.522,.069,letters)
+	text_front("L I J I A N   F I T N E S S      商 贸 街 店",Vector3(mid+.91,3.155,front+.325),.106,Color("#d6c8b1"),0.,bold_font)
+	for y: float in [3.022,4.036]:
+		block(Vector3(mid,y,front+.182),Vector3(w,.061,.414),paint.iron)
+	for i in 3:
+		var p := Vector3(x0+2.786+i*1.807,1.102,front+.052)
+		block(p,Vector3(1.802,.139,.012),orange)
+		text_front(["心 肺 有 氧","力 量 训 练","一 对 一 私 教"][i],p+Vector3.BACK*.018,.083,Color("#efe1ca"),0.,bold_font)
+	for x: float in [door,x1-1.23]:
+		_add_night_spot(Vector3(x,2.976,front+.302),Basis.looking_at(Vector3(0,-1,.27)),Color("#f9d194"),1.89,5.2,54.)
+	var ad := Vector3(x1-.686,1.926,front+.042)
+	block(ad,Vector3(.781,1.076,.019),wd.gym_dark)
+	block(ad+Vector3.UP*.462+Vector3.BACK*.013,Vector3(.779,.116,.012),orange)
+	text_front("新客体验",ad+Vector3(0,.248,.026),.133,Color("#eee5cf"),0.,bold_font)
+	lightbox_lettering(orange,text_front("¥ 19.9",ad+Vector3(0,-.022,.033),.161,Color("#f19542"),0.,bold_font))
+	text_front("含体测  ·  单次入场",ad+Vector3(0,-.263,.026),.069,Color("#e6dfd4"))
 	# --- 2. Deep Lit Gym Interior (Rubber Tile Floor w/ Seams, Industrial Ceiling + HVAC Ducts, Mirror Wall) ---
 	span(x0, x1, 0.15, 0.19, rear_z, front + 0.06, wd.gym_floor)
 	# Subtle 1m rubber floor mat grid seams
@@ -588,8 +562,8 @@ func _bay_lijian_gym(x0: float, x1: float, front: float) -> void:
 	for lz: float in [front - 1.05, front - 2.45, front - 3.85, front - 5.20]:
 		block(Vector3(mid, 2.95, lz), Vector3(w - 0.85, 0.05, 0.19), paint.dark)
 		block(Vector3(mid, 2.92, lz), Vector3(w - 0.92, 0.025, 0.14), wd.cool_glow)
-	add_omni_light(Vector3(mid, 2.65, front - 1.85), Color("#ffdf94"), 1.30, 6.0)
-	add_omni_light(Vector3(mid, 2.65, front - 4.25), Color("#ffd882"), 1.10, 5.6)
+	_interior_light(Vector3(mid, 2.65, front - 1.85), Color("#dbe8fc"), 1.67, 6.0,hours)
+	_interior_light(Vector3(mid, 2.65, front - 4.25), Color("#f2efe2"), 1.32, 5.6,hours)
 
 	# Side & Rear Walls (two-tone industrial grey dado + clean light upper concrete + wall graphics)
 	for wx: float in [x0 + 0.06, x1 - 0.06]:
@@ -668,167 +642,40 @@ func _bay_lijian_gym(x0: float, x1: float, front: float) -> void:
 	_gym_dumbbell_rack(Vector3(x0 + 1.92, 0.19, rear_z + 0.58), 2.55)
 	_gym_dumbbell_rack(Vector3(x1 - 1.88, 0.19, rear_z + 0.58), 2.55)
 
-	# --- 4. 4-Bay Matte-Black Floor-to-Ceiling Glazing + Realistic Glass Entrance Door + Frosted Safety Stripe ---
-	var bay_w := w / 4.0
-	for i in range(5):
-		var mx := lerpf(x0 + 0.04, x1 - 0.04, float(i) / 4.0)
-		block(Vector3(mx, 1.60, front - 0.04), Vector3(0.062, 2.86, 0.10), wd.gym_dark)
-	block(Vector3(mid, 3.00, front - 0.04), Vector3(w, 0.065, 0.10), wd.gym_dark)
-	block(Vector3(mid, 2.52, front - 0.04), Vector3(w, 0.050, 0.095), wd.gym_dark)
-	block(Vector3(mid, 0.22, front - 0.04), Vector3(w, 0.055, 0.10), wd.gym_dark)
-	span(x0 + 0.06, x1 - 0.06, 0.24, 2.98, front - 0.055, front - 0.042, "GlazedStorefront")
-	# Subtle frosted privacy/safety band across the middle of the glass + orange accent pinstripe
-	block(Vector3(mid, 1.08, front - 0.032), Vector3(w - 0.16, 0.085, 0.004), frost_stripe)
-	block(Vector3(mid, 1.03, front - 0.032), Vector3(w - 0.16, 0.018, 0.004), wd.gym_accent)
-	# Left bay framed as real double/single glass entrance door with stainless push/pull handles & hours decal!
-	var door_x := x0 + bay_w * 0.5
-	block(Vector3(door_x, 2.48, front - 0.035), Vector3(bay_w - 0.10, 0.05, 0.09), gunmetal)
-	block(Vector3(door_x, 0.26, front - 0.035), Vector3(bay_w - 0.10, 0.08, 0.09), gunmetal)
-	for hx: float in [-0.08, 0.08]:
-		bar(Vector3(door_x + hx, 0.92, front + 0.035), Vector3(door_x + hx, 1.54, front + 0.035), 0.022, paint.silver)
-		block(Vector3(door_x + hx, 0.96, front + 0.005), Vector3(0.02, 0.02, 0.06), paint.silver)
-		block(Vector3(door_x + hx, 1.50, front + 0.005), Vector3(0.02, 0.02, 0.06), paint.silver)
-	block(Vector3(door_x, 1.26, front + 0.004), Vector3(1.12, 0.14, 0.006), wd.gym_dark)
-	text_front("营业时间 08:00-22:00", Vector3(door_x, 1.26, front + 0.012), 0.068, Color("#f0ece2"), 0.0, bold_font)
-	solid(x0, x1, rear_z, front)
+	# The first bay is a recessed, open entrance. Its aisle stays clear of the equipment.
+	model_batch("gym_entry", Vector3(mid, 0, front - 0.065),
+		Basis.from_scale(Vector3(w / 7.34, 1.0, 1.0)))
+	text_front("营业时间 08:00–22:00", Vector3(x0 + w * 0.125, 2.68, front - 0.075),
+		0.068, Color("#f0ece2"), 0.0, bold_font)
+	solid(x0 + w * 0.25, x1, front - 0.17, front + 0.08)
+	solid(x0, x0 + 0.14, rear_z, front + 0.08)
+	solid(x1 - 0.14, x1, rear_z, front + 0.08)
+	solid(x0, x1, rear_z, rear_z + 0.26)
+	solid(x0 + 1.0, x0 + 2.64, front - 3.04, front - 2.10)
+	solid(x0 + 0.25, x1 - 0.24, rear_z + 0.30, rear_z + 0.84)
+	for ti in range(3):
+		var tx := x0 + 3.62 + float(ti) * 1.24
+		solid(tx - 0.43, tx + 0.43, front - 2.55, front - 0.68)
+	for ex: float in [x0 + 4.12, x0 + 5.66]:
+		solid(ex - 0.42, ex + 0.42, front - 4.78, front - 3.19)
 
 
 func _gym_matrix_treadmill(at: Vector3) -> void:
-	# Detailed Matrix-style commercial treadmill facing +Z (toward street glass)
-	var gunmetal := ink("WdGymGunmetal", Color("#4e5256"), 9, 0.15)
-	var belt_mat := ink("WdTreadBelt", Color("#252729"), 0, 0.22)
-	var rail_gold := ink("WdTreadGoldTrim", Color("#c2a266"), 9, 0.14)
-	var screen_ui := ink("WdTreadScreenUI", Color("#3a5a72"), 0, 0.08)
-	var stop_red := ink("WdTreadStopRed", Color("#c83830"), 5, 0.14)
-	materials[screen_ui].set_shader_parameter("glow", 0.56)
-
-	var deck_tilt := Basis(Vector3.RIGHT, -0.055)
-	block(at + Vector3(0, 0.12, -0.14), Vector3(0.78, 0.10, 1.66), gunmetal, deck_tilt)
-	block(at + Vector3(0, 0.175, -0.16), Vector3(0.56, 0.022, 1.56), belt_mat, deck_tilt)
-	# Subtle white center alignment line on running belt
-	block(at + Vector3(0, 0.188, -0.16), Vector3(0.025, 0.004, 1.48), wd.white, deck_tilt)
-	for sx: float in [-0.34, 0.34]:
-		block(at + Vector3(sx, 0.178, -0.16), Vector3(0.105, 0.028, 1.58), paint.silver, deck_tilt)
-		block(at + Vector3(sx * 1.14, 0.145, -0.16), Vector3(0.018, 0.022, 1.56), rail_gold, deck_tilt)
-		block(at + Vector3(sx * 0.90, 0.04, -0.82), Vector3(0.06, 0.08, 0.08), paint.dark)
-		block(at + Vector3(sx * 0.95, 0.06, 0.62), Vector3(0.07, 0.12, 0.12), paint.dark)
-	block(at + Vector3(0, 0.09, -0.98), Vector3(0.76, 0.085, 0.09), paint.dark)
-
-	# Sculpted contoured front motor shroud hood + silver accent bar
-	block(at + Vector3(0, 0.22, 0.56), Vector3(0.76, 0.18, 0.42), paint.dark)
-	block(at + Vector3(0, 0.28, 0.44), Vector3(0.72, 0.10, 0.30), gunmetal, Basis(Vector3.RIGHT, 0.32))
-	block(at + Vector3(0, 0.24, 0.775), Vector3(0.46, 0.028, 0.015), paint.silver)
-
-	# Swept heavy twin side upright columns + cantilevered armrests
-	for sx: float in [-0.36, 0.36]:
-		bar(at + Vector3(sx, 0.14, 0.64), at + Vector3(sx, 1.12, 0.46), 0.072, gunmetal)
-		bar(at + Vector3(sx, 1.10, 0.46), at + Vector3(sx * 0.94, 1.08, 0.04), 0.056, paint.dark)
-		bar(at + Vector3(sx * 0.94, 1.08, 0.04), at + Vector3(sx * 0.72, 1.04, 0.16), 0.048, gunmetal)
-	# Swept front handlebar yoke + heart-rate pulse grips + red emergency stop key + water bottle tray
-	bar(at + Vector3(-0.36, 1.14, 0.46), at + Vector3(0.36, 1.14, 0.46), 0.065, gunmetal)
-	bar(at + Vector3(-0.24, 1.09, 0.34), at + Vector3(0.24, 1.09, 0.34), 0.044, paint.dark)
-	for sx: float in [-0.14, 0.14]:
-		block(at + Vector3(sx, 1.10, 0.33), Vector3(0.09, 0.032, 0.046), paint.silver)
-	block(at + Vector3(0, 1.16, 0.48), Vector3(0.46, 0.08, 0.16), paint.dark)
-	block(at + Vector3(0, 1.14, 0.38), Vector3(0.045, 0.035, 0.045), stop_red)
-	for sx: float in [-0.20, 0.20]:
-		_cyl(at + Vector3(sx, 1.18, 0.46), 0.042, 0.038, 0.07, gunmetal, 10)
-
-	# Elevated Matrix HD Touchscreen Console (sculpted back-shell for street view + bright UI on runner face!)
-	bar(at + Vector3(0, 1.16, 0.48), at + Vector3(0, 1.32, 0.46), 0.09, paint.dark)
-	var screen_rot := Basis(Vector3.RIGHT, -0.34)
-	block(at + Vector3(0, 1.46, 0.44), Vector3(0.56, 0.36, 0.085), paint.dark, screen_rot)
-	# Street-facing back-shell bevel & Matrix silver badge
-	block(at + Vector3(0, 1.46, 0.482), Vector3(0.44, 0.24, 0.025), gunmetal, screen_rot)
-	block(at + Vector3(0, 1.50, 0.498), Vector3(0.24, 0.025, 0.01), paint.silver, screen_rot)
-	# Runner-facing (-Z) glowing workout touchscreen UI
-	block(at + Vector3(0, 1.47, 0.398), Vector3(0.49, 0.27, 0.018), screen_ui, screen_rot)
-	block(at + Vector3(-0.12, 1.50, 0.386), Vector3(0.18, 0.12, 0.01), wd.gym_accent, screen_rot)
-	block(at + Vector3(0.12, 1.50, 0.386), Vector3(0.16, 0.12, 0.01), wd.cool_glow, screen_rot)
-	block(at + Vector3(0.0, 1.38, 0.386), Vector3(0.42, 0.05, 0.01), wd.white, screen_rot)
+	model_batch("gym_treadmill", at, Basis.IDENTITY, 40.0, false)
 
 
 func _gym_elliptical(at: Vector3) -> void:
-	var gunmetal := ink("WdGymGunmetal", Color("#4e5256"), 9, 0.15)
-	block(at + Vector3(0, 0.05, -0.72), Vector3(0.64, 0.06, 0.10), paint.dark)
-	block(at + Vector3(0, 0.05, 0.68), Vector3(0.64, 0.06, 0.10), paint.dark)
-	bar(at + Vector3(0, 0.06, -0.72), at + Vector3(0, 0.06, 0.68), 0.07, gunmetal)
-	_cyl(at + Vector3(0, 0.32, 0.44), 0.26, 0.26, 0.22, paint.dark, 18, Vector3(0, 0, PI * 0.5))
-	_cyl(at + Vector3(0, 0.32, 0.44), 0.12, 0.12, 0.24, wd.gym_accent, 14, Vector3(0, 0, PI * 0.5))
-	for i in range(2):
-		var side := -1.0 if i == 0 else 1.0
-		var px := side * 0.21
-		var py_f := 0.24 if i == 0 else 0.40
-		var py_r := 0.20 if i == 0 else 0.32
-		bar(at + Vector3(px, py_f, 0.44), at + Vector3(px, py_r, -0.66), 0.04, paint.silver)
-		block(at + Vector3(px, py_r + 0.04, -0.26), Vector3(0.18, 0.05, 0.42), paint.dark)
-		var top_z := 0.36 if i == 0 else 0.18
-		bar(at + Vector3(px, py_f, 0.44), at + Vector3(px * 1.25, 1.52, top_z), 0.036, gunmetal)
-		bar(at + Vector3(px * 1.25, 1.22, top_z + (0.04 if i == 0 else -0.02)),
-			at + Vector3(px * 1.25, 1.54, top_z), 0.044, paint.dark)
-	bar(at + Vector3(0, 0.32, 0.52), at + Vector3(0, 1.38, 0.42), 0.08, gunmetal)
-	bar(at + Vector3(-0.18, 1.22, 0.34), at + Vector3(0.18, 1.22, 0.34), 0.032, paint.silver)
-	block(at + Vector3(0, 1.44, 0.40), Vector3(0.44, 0.28, 0.08), paint.dark, Basis(Vector3.RIGHT, -0.35))
-	block(at + Vector3(0, 1.45, 0.365), Vector3(0.36, 0.18, 0.015), wd.cool_glow, Basis(Vector3.RIGHT, -0.35))
+	model_batch("gym_elliptical", at, Basis.IDENTITY, 40.0, false)
 
 
-func _gym_cable_gantry(center: Vector3) -> void:
-	var gunmetal := ink("WdGymGunmetal", Color("#4e5256"), 9, 0.15)
-	var span_half := 1.18
-	for side: float in [-1.0, 1.0]:
-		var tx := center.x + side * span_half
-		for dz: float in [-0.34, 0.34]:
-			bar(Vector3(tx, center.y, center.z + dz), Vector3(tx, center.y + 2.38, center.z + dz), 0.068, paint.dark)
-		block(Vector3(tx, center.y + 0.05, center.z), Vector3(0.36, 0.08, 0.88), gunmetal)
-		block(Vector3(tx, center.y + 2.36, center.z), Vector3(0.28, 0.08, 0.78), gunmetal)
-		for p in range(14):
-			var py := center.y + 0.22 + float(p) * 0.095
-			block(Vector3(tx, py, center.z), Vector3(0.16, 0.075, 0.36), paint.dark)
-		block(Vector3(tx - side * 0.09, center.y + 0.86, center.z), Vector3(0.02, 1.28, 0.04), wd.fit_yellow)
-		var rail_x := tx - side * 0.20
-		bar(Vector3(rail_x, center.y + 0.12, center.z + 0.28), Vector3(rail_x, center.y + 2.32, center.z + 0.28), 0.036, paint.silver)
-		block(Vector3(rail_x, center.y + 1.48, center.z + 0.28), Vector3(0.12, 0.14, 0.12), wd.gym_accent)
-		bar(Vector3(rail_x, center.y + 1.48, center.z + 0.28), Vector3(rail_x - side * 0.22, center.y + 1.18, center.z + 0.28), 0.012, paint.iron)
-		block(Vector3(rail_x - side * 0.22, center.y + 1.14, center.z + 0.28), Vector3(0.03, 0.12, 0.12), paint.silver)
-	for dz: float in [-0.24, 0.24]:
-		bar(Vector3(center.x - span_half, center.y + 2.34, center.z + dz),
-			Vector3(center.x + span_half, center.y + 2.34, center.z + dz), 0.065, gunmetal)
-	bar(Vector3(center.x - 0.55, center.y + 2.22, center.z + 0.30),
-		Vector3(center.x + 0.55, center.y + 2.22, center.z + 0.30), 0.032, wd.gym_accent)
-	# Adjustable incline bench underneath
-	var bz := center.z + 0.05
-	bar(Vector3(center.x, center.y + 0.18, bz - 0.55), Vector3(center.x, center.y + 0.18, bz + 0.55), 0.06, gunmetal)
-	for sz: float in [-0.52, 0.52]:
-		block(Vector3(center.x, center.y + 0.04, bz + sz), Vector3(0.46, 0.06, 0.08), paint.dark)
-	bar(Vector3(center.x, center.y + 0.18, bz + 0.25), Vector3(center.x, center.y + 0.44, bz + 0.25), 0.05, gunmetal)
-	block(Vector3(center.x, center.y + 0.46, bz + 0.26), Vector3(0.30, 0.08, 0.42), paint.dark)
-	block(Vector3(center.x, center.y + 0.72, bz - 0.22), Vector3(0.30, 0.08, 0.72), paint.dark, Basis(Vector3.RIGHT, 0.62))
+func _gym_cable_gantry(at: Vector3) -> void:
+	model_batch("gym_gantry", at, Basis.IDENTITY, 40.0, false)
 
 
 func _gym_dumbbell_rack(at: Vector3, rack_w: float) -> void:
-	var gunmetal := ink("WdGymGunmetal", Color("#4e5256"), 9, 0.15)
-	for sx: float in [-rack_w * 0.46, 0.0, rack_w * 0.46]:
-		bar(at + Vector3(sx, 0.0, -0.22), at + Vector3(sx, 0.88, -0.22), 0.05, gunmetal)
-		bar(at + Vector3(sx, 0.0, 0.22), at + Vector3(sx, 0.52, 0.22), 0.05, gunmetal)
-		block(at + Vector3(sx, 0.03, 0.0), Vector3(0.08, 0.06, 0.52), paint.dark)
-	var tray_tilt := Basis(Vector3.RIGHT, 0.24)
-	block(at + Vector3(0, 0.46, 0.05), Vector3(rack_w, 0.045, 0.34), gunmetal, tray_tilt)
-	block(at + Vector3(0, 0.82, -0.06), Vector3(rack_w, 0.045, 0.34), gunmetal, tray_tilt)
-	for tier in range(2):
-		var ty := (0.88 if tier == 0 else 0.54)
-		var tz := (-0.04 if tier == 0 else 0.08)
-		for di in range(8):
-			var dx := lerpf(-rack_w * 0.44, rack_w * 0.44, float(di) / 7.0)
-			var r_head := lerpf(0.052, 0.072, float(di) / 7.0) if tier == 0 else lerpf(0.074, 0.096, float(di) / 7.0)
-			var dp := at + Vector3(dx, ty, tz)
-			bar(dp + Vector3(0, 0, -0.10), dp + Vector3(0, 0, 0.10), 0.024, paint.silver)
-			_cyl(dp + Vector3(0, 0, -0.10), r_head, r_head, 0.065, paint.dark, 10, Vector3(PI * 0.5, 0, 0))
-			_cyl(dp + Vector3(0, 0, 0.10), r_head, r_head, 0.065, paint.dark, 10, Vector3(PI * 0.5, 0, 0))
+	model_batch("gym_weights", at, Basis.from_scale(Vector3(rack_w / 2.02, 1, 1)), 40.0, false)
 
 
-# ==============================================================================
-# 1F STOREFRONT 3: 兴华职业技术学校 — Realistic Chinese Vocational School Portal & Lobby
-# ==============================================================================
 func _bay_school_portal_lobby(x0: float, x1: float, front: float) -> void:
 	var mid := (x0 + x1) * 0.5
 	var w := x1 - x0
@@ -843,7 +690,7 @@ func _bay_school_portal_lobby(x0: float, x1: float, front: float) -> void:
 	var mat_grey := ink("WdLobbyDoorMat", Color("#4a4d50"), 3, 0.24)
 	var exit_green := ink("WdExitSignGreen", Color("#2d9454"), 0, 0.06)
 	materials[exit_green].set_shader_parameter("glow", 0.78)
-	var gold_3d := ink("WdSchoolGold3D", Color("#ebe1c8"), 8, 0.12)
+
 	var notice_blue := ink("WdNoticePaperBlue", Color("#d8e6f0"), 0, 0.10)
 	var bench_blue := ink("WdBenchSeatBlue", Color("#3b556e"), 5, 0.18)
 
@@ -871,13 +718,54 @@ func _bay_school_portal_lobby(x0: float, x1: float, front: float) -> void:
 		block(sconce_pos - Vector3(0, 0.16, 0), Vector3(0.09, 0.03, 0.08), wd.warm_glow)
 		solid(col_cx - col_w * 0.5, col_cx + col_w * 0.5, front - 0.30, p_out)
 
-	# --- 2. Projecting Stone-Trimmed Slate-Charcoal Header + 3D Raised Gold Lettering + Subtitle ---
-	span(x0 - 0.08, x1 + 0.08, 3.12, F1_TOP, front - 0.28, p_out + 0.06, paint.pillar_stone)
-	block(Vector3(mid, 3.58, p_out + 0.05), Vector3(w - 0.20, 0.80, 0.08), wd.portal_slate)
-	block(Vector3(mid, 3.98, p_out + 0.07), Vector3(w - 0.12, 0.03, 0.10), brass)
-	_text3d("兴 华 职 业 技 术 学 校", Vector3(mid, 3.65, p_out + 0.10), 0.42, 0.045, gold_3d)
-	text_front("XINGHUA VOCATIONAL & TECHNICAL SCHOOL", Vector3(mid, 3.30, p_out + 0.102), 0.105, Color("#d4ccb8"), 0.0, bold_font)
-
+	# Stone lintel with raised calligraphy and an enamel school seal.
+	var slate := ink("SchoolGraniteBorder",Color("#443e39"),10,.29)
+	var gold := ink("SchoolSatinGold",Color("#d8b578"),8,.16)
+	var gilt := storefront_sign_material("SchoolChannelLetters",gold,Vector2(6.,23.),.96,.045)
+	span(x0,x1,3.078,4.173,front-.28,p_out+.142,slate)
+	for i in 9:
+		block(Vector3(x0+(i+.5)*w/9.,3.63,p_out+.168),Vector3(w/9.-.012,.955,.085),slate)
+	for y: float in [3.115,4.144]:
+		block(Vector3(mid,y,p_out+.139),Vector3(w+.023,.101,.27),paint.pillar_stone)
+		block(Vector3(mid,y,p_out+.28),Vector3(w,.024,.027),brass)
+	_brush_title("兴 华 职 业 技 术 学 校",Vector3(mid+.406,3.721,p_out+.275),.753,gilt)
+	text_front("X I N G H U A    V O C A T I O N A L    A N D    T E C H N I C A L    S C H O O L",Vector3(mid+.412,3.292,p_out+.241),.107,Color("#ded0b5"),0.,bold_font)
+	var seal := Vector3(mid-3.966,3.632,p_out+.262)
+	tube(seal-Vector3.BACK*.055,seal+Vector3.BACK*.03,.813,gilt)
+	tube(seal+Vector3.BACK*.03,seal+Vector3.BACK*.049,.732,plaque_red)
+	for side: float in [-1.,1.]:
+		for j in 3:
+			bar(seal+Vector3(0,-.214+.071*j,.072),seal+Vector3(side*.246,-.114+.071*j,.072),.042,gilt)
+		bar(seal+Vector3(0,.211,.072),seal+Vector3(side*.158,.067,.072),.043,gilt)
+		var sx := mid+side*3.75
+		for i in 8:
+			block(Vector3(sx, .345+i*.34,front+.38),Vector3(.46,.329,.634),paint.pillar_stone)
+		block(Vector3(sx,.311,front+.388),Vector3(.53,.32,.68),slate)
+		solid(sx-.261,sx+.261,front+.04,front+.73)
+		for j in 2:
+			var planter := Vector3(mid+side*(3.047+.367*j),.162,front+.515)
+			_potted_plant(planter,1.42-.36*j,true)
+			solid(planter.x-.161,planter.x+.161,planter.z-.165,planter.z+.165)
+		var gate := Vector3(mid+side*1.45,.175,front-.17)
+		rounded_block(gate+Vector3.UP*.472,Vector3(.216,.94,1.03),.053,paint.silver)
+		block(gate+Vector3(0,.983,.242),Vector3(.173,.073,.35),paint.dark)
+		block(gate+Vector3(0,.824,.519),Vector3(.086,.042,.022),exit_green)
+		tube(gate+Vector3(0,.966,-.28),gate+Vector3(0,1.294,-.28),.049,paint.iron)
+		rounded_block(gate+Vector3(0,1.344,-.28),Vector3(.185,.283,.056),.023,paint.dark)
+		solid(gate.x-.122,gate.x+.122,gate.z-.53,gate.z+.53)
+	# Laminated glass awning with steel ties, warm downlights and a recessed information strip.
+	block(Vector3(mid,2.994,front+.692),Vector3(8.16,.06,1.92),"GlazedStorefront")
+	for i in 9:
+		var x := mid+i-4.
+		block(Vector3(x,2.992,front+.689),Vector3(.075,.126,1.94),paint.iron)
+		if i%2==0:
+			tube(Vector3(x,3.108,front+.51),Vector3(x,3.008,front+1.49),.037,paint.silver)
+			_cyl(Vector3(x,2.924,front+1.402),.078,.078,.023,wd.warm_glow)
+	block(Vector3(mid,2.978,front+1.654),Vector3(8.18,.148,.111),paint.iron)
+	block(Vector3(mid,2.758,front+.052),Vector3(6.676,.266,.136),paint.dark)
+	var message := storefront_sign_material("SchoolMessage",plaque_red,Vector2(7.,22.),1.56)
+	_text3d("厚 德 精 技     笃 行 致 远",Vector3(mid,2.759,front+.136),.174,.018,message)
+	_add_night_spot(Vector3(mid,2.884,front+1.46),Basis.looking_at(Vector3(0,-1,-.6)),Color("#ffdda4"),2.85,6.,62.)
 	# --- 3. Wide Open Walkable Lobby Floor (Travertine Grid + Entrance Mat) & Coffered Ceiling ---
 	span(in_x0, in_x1, 0.14, 0.175, lobby_rear, p_out, wd.lobby_floor)
 	# Subtle 1.2m travertine tile grout grid lines
@@ -901,9 +789,9 @@ func _bay_school_portal_lobby(x0: float, x1: float, front: float) -> void:
 			var lz := lerpf(front - 1.6, lobby_rear + 1.8, float(rz) / 2.0)
 			block(Vector3(lx, 3.46, lz), Vector3(0.46, 0.03, 0.46), paint.aluminum)
 			block(Vector3(lx, 3.445, lz), Vector3(0.40, 0.02, 0.40), wd.warm_glow)
-	add_omni_light(Vector3(mid - 2.4, 3.15, front - 2.2), Color("#ffd67a"), 1.40, 7.0)
-	add_omni_light(Vector3(mid + 2.4, 3.15, front - 2.2), Color("#ffd67a"), 1.40, 7.0)
-	add_omni_light(Vector3(mid, 3.15, front - 5.6), Color("#ffcf6e"), 1.05, 6.0)
+	_interior_light(Vector3(mid - 2.4, 3.15, front - 2.2), Color("#ffe9bb"), 1.05, 7.0,Vector2(6.,22.))
+	_interior_light(Vector3(mid + 2.4, 3.15, front - 2.2), Color("#ffe9bb"), 1.05, 7.0,Vector2(6.,22.))
+	_interior_light(Vector3(mid, 2.87, front - 5.6), Color("#ffcf6e"), 1.05, 6.0,Vector2(6.,22.))
 	# Suspended directional floor guide sign in the lobby center (positioned cleanly below the glass transom!)
 	for hx: float in [-1.20, 1.20]:
 		bar(Vector3(mid + hx, 3.48, front - 2.40), Vector3(mid + hx, 2.62, front - 2.40), 0.012, paint.silver)
@@ -911,7 +799,7 @@ func _bay_school_portal_lobby(x0: float, x1: float, front: float) -> void:
 	block(Vector3(mid, 2.63, front - 2.40), Vector3(3.05, 0.022, 0.05), brass)
 	text_front("2F 电工/焊工实训   3F 烹饪/面点   4F 服装/教务", Vector3(mid, 2.48, front - 2.372), 0.105, Color("#f0e6cc"), 0.0, bold_font)
 
-	# --- 4. Lobby Entrance Glazing + 4 Open Folded-Back Glass Door Leaves ---
+	# --- 4. Lobby Entrance Glazing + 2 Open Folded-Back Glass Door Leaves ---
 	var gz := front - 0.18
 	var open_x0 := mid - 2.60
 	var open_x1 := mid + 2.60
@@ -923,7 +811,7 @@ func _bay_school_portal_lobby(x0: float, x1: float, front: float) -> void:
 			block(Vector3(mx, 1.45, gz), Vector3(0.055, 2.56, 0.09), paint.frame)
 		span(side_seg.x + 0.04, side_seg.y - 0.04, 0.175, 2.72, gz - 0.01, gz + 0.01, "GlazedStorefront")
 		solid(side_seg.x, side_seg.y, gz - 0.12, gz + 0.12)
-	for d_x: float in [open_x0 + 0.08, open_x0 + 0.86, open_x1 - 0.86, open_x1 - 0.08]:
+	for d_x: float in [open_x0 + 0.08, open_x1 - 0.08]:
 		var dz_c := gz - 0.52
 		block(Vector3(d_x, 1.44, dz_c), Vector3(0.05, 2.52, 0.96), "GlazedStorefront")
 		block(Vector3(d_x, 2.68, dz_c), Vector3(0.055, 0.05, 0.98), paint.frame)
@@ -979,7 +867,7 @@ func _bay_school_portal_lobby(x0: float, x1: float, front: float) -> void:
 
 	# --- 6. Rear-Right: Grand Granite Staircase w/ Anti-Slip Nosing + Glowing EXIT Sign ---
 	var st_x0 := mid + 0.15
-	var st_x1 := mid + 3.75
+	var st_x1 := mid + 3.32
 	var st_mid := (st_x0 + st_x1) * 0.5
 	var n_steps := 13
 	for s in range(n_steps):
@@ -1036,3 +924,12 @@ func _bay_school_portal_lobby(x0: float, x1: float, front: float) -> void:
 	solid(in_x0 - 0.25, in_x0 + 0.05, lobby_rear, front)
 	solid(in_x1 - 0.05, in_x1 + 0.25, lobby_rear, front)
 	solid(in_x0, in_x1, lobby_rear - 0.30, lobby_rear + 0.10)
+
+func _brush_title(title: String, pos: Vector3, height: float, key: String) -> void:
+	var letters := TextMesh.new()
+	letters.text = title
+	letters.font = Brush
+	letters.font_size = 96
+	letters.pixel_size = height/96.
+	letters.depth = .066
+	primitive(letters,pos,key)

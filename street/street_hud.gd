@@ -1,7 +1,8 @@
 extends CanvasLayer
 
 const Typeface = preload("res://scripts/typeface.gd")
-const PAPER := Color(0.137, 0.124, 0.111, 0.92)
+const Minimap = preload("res://street/street_minimap.gd")
+const PAPER := Color(0.086, 0.145, 0.125, 0.93)
 const TRACK := Color(0.085, 0.078, 0.072, 0.95)
 const TRACK_POTENTIAL := Color(0.24, 0.22, 0.19, 0.55)
 const INK := Color("#ddd2bc")
@@ -19,6 +20,7 @@ var regular: FontVariation
 var bold: FontVariation
 var controls_plate: ColorRect
 var controls_text: Label
+var minimap: Minimap
 
 var hunger_val_label: Label
 var hunger_fill: ColorRect
@@ -64,7 +66,7 @@ func _ready() -> void:
 
 	# Bottom-right Movement & Vehicle Controls Plate
 	controls_plate = _plate(Rect2(720, 807, 680, 51))
-	controls_text = _text("WASD 移动   Shift 奔跑   1 自行车   2 电动车   E 交谈   B 背包",
+	controls_text = _text("WASD 移动   Shift 奔跑   1 自行车   2 电动车   E 交谈   B 背包   P 手机",
 		Vector2(728, 815), Vector2(664, 32), 15, INK, false)
 	controls_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
@@ -74,6 +76,10 @@ func _ready() -> void:
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast_plate.hide()
 	toast_label.hide()
+
+	minimap = Minimap.new()
+	minimap.name = "Minimap"
+	add_child(minimap)
 
 
 func _process(delta: float) -> void:

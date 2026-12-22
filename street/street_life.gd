@@ -3,9 +3,10 @@ extends Node3D
 const NPC = preload("res://street/street_npc.gd")
 const Furniture = preload("res://street/street_furniture.gd")
 const Layout = preload("res://street/street_layout.gd")
+const SedanStyle = Furniture.SedanStyle
 
-const STREET_TRAFFIC := Vector2(-69.0, Layout.ROAD_END_EAST - 0.65)
-const BRANCH_TRAFFIC := Vector2(Layout.BRANCH_END_NORTH + 0.65, Layout.BRANCH_END_SOUTH - 0.65)
+const STREET_TRAFFIC := Vector2(Layout.ROAD_END_WEST + .65, Layout.ROAD_END_EAST - 0.65)
+const BRANCH_TRAFFIC := Vector2(Layout.NORTH_ROAD_END + .65, Layout.XINCHENG_AVENUE_Z.y - .65)
 const CAR_HALF_SIZE := Vector2(2.17, 0.94)
 const CAR_BRAKE := 5.8
 const ROUTE_CELL := 0.28
@@ -21,11 +22,13 @@ class Pedestrian:
 	var side: float
 	var pending_motion := Vector2.ZERO
 	var pending_delta := 0.0
+	var pose_delta := 0.0
 
 
 class Car:
 	var body: Node3D
 	var wheels: Array[Node3D] = []
+	var wheel_radius := Furniture.SEDAN_WHEEL_RADIUS
 	var east_west := true
 	var heading: float
 	var cruise: float
@@ -46,9 +49,11 @@ class Car:
 
 
 var clerks: Array[NPC] = []
+var residents: Array[NPC] = []
 var walkers: Array[Pedestrian] = []
 var cars: Array[Car] = []
 var hotpot_diners: Array[NPC] = []
+var terrace_guests: Dictionary[NPC,String] = {}
 var _hotpot_table_groups: Array[Array] = []
 var _last_diner_roll_key := -1
 var _session_diner_seed := int(Time.get_unix_time_from_system())
@@ -61,19 +66,19 @@ var anim_tick := 0
 func populate(furniture: Furniture, clear_ground: Callable, ground_height: Callable) -> void:
 	walkable = clear_ground
 	surface_height = ground_height
-	_staff("MixueClerk", NPC.Role.TEA_CLERK, Vector3(-21.06, 0.23, -6.57), 0.12,
+	_staff("MixueClerk", NPC.Role.TEA_CLERK, Vector3(Layout.TEA_X-.86, 0.23, -6.57), 0.12,
 		"#ded4c1", "#515452", Vector3(0.98, 0.94, 0.98))
 	_staff("WallacePromoter", NPC.Role.PROMOTER, Vector3(23.73, 0.15, -5.23), -0.38,
 		"#98554d", "#474943", Vector3(1.01, 0.98, 0.99))
-	_staff("RealtyAgent", NPC.Role.REALTY_AGENT, Vector3(-34.61, 0.15, -5.36), 0.28,
+	_staff("RealtyAgent", NPC.Role.REALTY_AGENT, Vector3(Layout.REALTY_X+1.04, 0.15, -5.36), 0.28,
 		"#d8d3c6", "#35383e", Vector3(0.99, 0.98, 0.98))
 	_staff("ClothingClerk", NPC.Role.BOUTIQUE_CLERK, Vector3(13.45, 0.15, -5.36), 0.10,
 		"#45413d", "#393736", Vector3(0.94, 0.96, 0.97))
-	_staff("NoodleOwner", NPC.Role.NOODLE_OWNER, Vector3(-7.45, 0.216, -7.43), 0.05,
+	_staff("NoodleOwner", NPC.Role.NOODLE_OWNER, Vector3(-7.45, 0.22, Layout.DINER_STAFF_Z), 0.05,
 		"#746d63", "#4e4b45", Vector3(1.03, 0.98, 1.01))
-	_staff("DumplingOwner", NPC.Role.VENDOR, Vector3(7.80, 0.22, -7.25), 0.02,
+	_staff("DumplingOwner", NPC.Role.VENDOR, Vector3(8.08, 0.22, Layout.DINER_STAFF_Z), 0.02,
 		"#8c6d63", "#4c4a48", Vector3(0.96, 0.95, 0.96))
-	_staff("RiceBowlOwner", NPC.Role.NOODLE_OWNER, Vector3(41.00, 0.22, -7.25), -0.04,
+	_staff("RiceBowlOwner", NPC.Role.NOODLE_OWNER, Vector3(Layout.RICE_X-.025, 0.22, Layout.DINER_STAFF_Z), -0.04,
 		"#646d70", "#494d4c", Vector3(1.00, 0.97, 0.99))
 	_staff("GrainOilOwner", NPC.Role.NOODLE_OWNER, Vector3(87.15, 0.17, -36.80), PI * 0.5,
 		"#7c7361", "#4b4b48", Vector3(0.99, 0.96, 0.99))
@@ -90,6 +95,15 @@ func populate(furniture: Furniture, clear_ground: Callable, ground_height: Calla
 	_village_people()
 	_chess_players()
 	_wenming_people()
+	_starlight_people()
+	for key in Layout.RIVER_STALL_X:
+		_staff(key,NPC.Role.FRUIT_SELLER,Vector3(Layout.RIVER_STALL_X[key],.15,15.21),PI,
+			"#876447" if key=="RiverOrchard" else "#486b78","#4d5356",Vector3.ONE)
+	for x: float in Layout.RIVER_TABLE_X:
+		for side: float in [-1.0,1.0]:
+			_staff("RiverDiner%d_%d" % [int(x),int(side)],NPC.Role.DINER,
+				Vector3(x+side*.70,.15,14.5),-side*PI/2.0,
+				"#808972" if side>0 else "#7a6262","#414853",Vector3.ONE)
 
 	var north := _sidewalk_route(-3.35, Vector2i(-20, -8))
 	var north_return := _sidewalk_route(-4.85, Vector2i(-20, -8), north)
@@ -104,16 +118,36 @@ func populate(furniture: Furniture, clear_ground: Callable, ground_height: Calla
 		for i in range(4):
 			_pedestrian(south, 0.138 + i * 0.241, i + 10 if i < 3 else 17, 1.38 + i * 0.10)
 
-	var colors := ["#a09b8f", "#746d65", "#696b78", "#8b9385", "#b4aea1", "#73655f", "#859086", "#92857e", "#aaa49b", "#697477"]
-	for i in range(colors.size()):
+	# A closed walk between the two banks, clear of the deck seats and play equipment.
+	var promenade := Curve2D.new()
+	for at: Vector2 in [Vector2(Layout.PARK_NORTH_X,11.64),Vector2(-69.32,Layout.PARK_RUN_Z),
+			Vector2(-49.33,Layout.PARK_RUN_Z),Vector2(-48.65,11.64),Vector2(-48.65,23.63),
+			Vector2(-49.2,24.18),Vector2(-69.42,24.18),Vector2(Layout.PARK_NORTH_X,23.57),
+			Vector2(Layout.PARK_NORTH_X,11.64)]:
+		promenade.add_point(at)
+	for i in 4:
+		_pedestrian(promenade,.052+.246*i,36+i,1.04+.085*i)
+
+	var fleet := [
+		[SedanStyle.COMPACT, "#22272c"], [SedanStyle.EXECUTIVE, "#202124"],
+		[SedanStyle.AUTO, "#bac0c6"], [SedanStyle.SPORT, "#1479c5"],
+		[SedanStyle.HYBRID, "#e4e2de"], [SedanStyle.COMPACT, "#625654"],
+		[SedanStyle.EXECUTIVE, "#343a40"], [SedanStyle.AUTO, "#aeb2b5"],
+		[SedanStyle.SPORT, "#476781"], [SedanStyle.HYBRID, "#d3d2cd"],
+	]
+	for i in range(fleet.size()):
 		var car := Car.new()
 		car.east_west = i < 6
 		car.heading = 1.0 if i in [0, 1, 2, 6, 7] else -1.0
 		car.cruise = (7.05 if car.east_west else 5.80) + (i % 3) * 0.38
 		car.speed = car.cruise
-		car.body = furniture.make_traffic_car(self, "TrafficCar%d" % (i + 1), Color(colors[i]), car.wheels)
+		var style: SedanStyle = fleet[i][0]
+		var is_van := style == SedanStyle.AUTO
+		if is_van:
+			car.wheel_radius = Furniture.VAN_WHEEL_RADIUS
+		car.body = furniture.make_traffic_car(self, "TrafficCar%d" % (i + 1),
+			Color(fleet[i][1]), car.wheels, is_van, style)
 		car.body.rotation.y = (0.0 if car.heading > 0.0 else PI) if car.east_west else (-car.heading * PI * 0.5)
-		car.body.scale.y = [0.98, 1.10, 0.93][i % 3]
 		var start: float = [-44.0, -1.5, 38.5, -51.8, -12.4, 81.2, -18.0, -49.6, 22.6, 50.7][i]
 		if car.east_west:
 			car.body.position = Vector3(start, 0.015, 5.56 if car.heading > 0.0 else 2.26)
@@ -136,7 +170,7 @@ func _staff(title: String, role: NPC.Role, at: Vector3, yaw: float, jacket: Stri
 	actor.wears_skirt = role in [NPC.Role.STREET_WOMAN, NPC.Role.ROOM_WOMAN]
 	match role:
 		NPC.Role.TEA_CLERK:
-			actor.avatar_model = NPC.Avatar.Model.YANG_ZIWEN
+			actor.avatar_model = NPC.Avatar.Model.YANG_ZIWEN if title=="MixueClerk" else NPC.Avatar.Model.MAN_1
 		NPC.Role.PROMOTER:
 			actor.avatar_model = NPC.Avatar.Model.MAN_2
 		NPC.Role.BOUTIQUE_CLERK:
@@ -155,10 +189,17 @@ func _staff(title: String, role: NPC.Role, at: Vector3, yaw: float, jacket: Stri
 			if title == "VillageStreetWomanInn":
 				actor.avatar_age = NPC.Avatar.Age.MIDDLE_AGED
 		NPC.Role.ROOM_WOMAN:
-			var room_models := [NPC.Avatar.Model.WOMAN_1, NPC.Avatar.Model.WOMAN_2, NPC.Avatar.Model.WOMAN_3]
-			actor.avatar_model = room_models[clerks.size() % room_models.size()]
+			actor.avatar_model = NPC.Avatar.Model.WOMAN_3
 		NPC.Role.PHONE:
 			actor.avatar_model = NPC.Avatar.Model.WOMAN_2
+			actor.avatar_age = NPC.Avatar.Age.MIDDLE_AGED
+		NPC.Role.PATIO_GUEST:
+			var models := [NPC.Avatar.Model.MAN_2,NPC.Avatar.Model.WOMAN_1,NPC.Avatar.Model.MAN_3,
+				NPC.Avatar.Model.WOMAN_3,NPC.Avatar.Model.MAN_1,NPC.Avatar.Model.WOMAN_2]
+			actor.avatar_model = models[terrace_guests.size()%models.size()]
+			actor.avatar_age = NPC.Avatar.Age.YOUNG_ADULT
+		NPC.Role.FRUIT_SELLER:
+			actor.avatar_model = NPC.Avatar.Model.MAN_1 if title=="RiverOrchard" else NPC.Avatar.Model.WOMAN_2
 			actor.avatar_age = NPC.Avatar.Age.MIDDLE_AGED
 		NPC.Role.VENDOR:
 			actor.avatar_model = NPC.Avatar.Model.WOMAN_3
@@ -168,7 +209,7 @@ func _staff(title: String, role: NPC.Role, at: Vector3, yaw: float, jacket: Stri
 			actor.avatar_model = NPC.Avatar.Model.MAN_2 if yaw < 1.0 else NPC.Avatar.Model.MAN_3
 			actor.avatar_age = NPC.Avatar.Age.ELDERLY
 		_:
-			actor.avatar_model = NPC.Avatar.Model.MAN_3 if yaw < 1.0 else NPC.Avatar.Model.MAN_2
+			actor.avatar_model = [NPC.Avatar.Model.MAN_3,NPC.Avatar.Model.MAN_2,NPC.Avatar.Model.MAN_1][posmod(hash(title),3)]
 			actor.avatar_age = NPC.Avatar.Age.MIDDLE_AGED
 	if role == NPC.Role.VENDOR:
 		actor.hair_color = "#8b867f"
@@ -191,13 +232,11 @@ func _village_people() -> void:
 	_staff("VillageSnackStallVendor", NPC.Role.VENDOR,
 		Vector3(stall_vendor.x, surface_height.call(stall_vendor), stall_vendor.y),
 		-1.75, "#6b6659", "#4f5054", Vector3(0.96, 0.94, 0.97))
-	var woman_a := Layout.VILLAGE_STREET_WOMAN_A
-	_staff("VillageStreetWomanSalon", NPC.Role.QIAO_YA,
-		Vector3(woman_a.x, surface_height.call(woman_a), woman_a.y),
+	var qiao := Layout.VILLAGE_STREET_WOMAN_A
+	_staff("VillageStreetWomanSalon", NPC.Role.QIAO_YA, Vector3(qiao.x, surface_height.call(qiao), qiao.y),
 		0.05, "#1c1b1f", "#2c2e33", Vector3(0.92, 0.96, 0.94))
-	var woman_b := Layout.VILLAGE_STREET_WOMAN_B
-	_staff("VillageStreetWomanInn", NPC.Role.STREET_WOMAN,
-		Vector3(woman_b.x, surface_height.call(woman_b), woman_b.y),
+	var xu := Layout.VILLAGE_STREET_WOMAN_B
+	_staff("VillageStreetWomanInn", NPC.Role.STREET_WOMAN, Vector3(xu.x, surface_height.call(xu), xu.y),
 		1.48, "#9a5d76", "#3d3c44", Vector3(0.93, 0.95, 0.94))
 	var table := Layout.VILLAGE_TABLE
 	for side: float in [-1.0, 1.0]:
@@ -214,7 +253,7 @@ func _village_people() -> void:
 	for i in range(4):
 		_pedestrian(lane, 0.13 + i * 0.238, 24 + i, 1.20 + i * 0.067)
 
-	# 东巷平房区 lively street life: tricycle stall vendors, street women, diners & sidewalk crowds
+	# 东巷平房区 shop workers, tricycle stall vendors and diners.
 	var vendor_nw := Layout.BUNGALOW_STALL_VENDOR_NW
 	_staff("BungalowStallVendorNW", NPC.Role.VENDOR,
 		Vector3(vendor_nw.x, surface_height.call(vendor_nw), vendor_nw.y),
@@ -223,18 +262,10 @@ func _village_people() -> void:
 	_staff("BungalowStallVendorNE", NPC.Role.VENDOR,
 		Vector3(vendor_ne.x, surface_height.call(vendor_ne), vendor_ne.y),
 		-0.08, "#6a7469", "#4f4e4b", Vector3(0.96, 0.95, 0.96))
-	var rw_pink := Layout.BUNGALOW_ROOM_WOMAN_NW_PINK
-	_staff("BungalowRoomWomanPink", NPC.Role.ROOM_WOMAN,
-		Vector3(rw_pink.x, surface_height.call(rw_pink), rw_pink.y),
-		0.08, "#b04c68", "#38363c", Vector3(0.92, 0.96, 0.94))
-	var rw_purple := Layout.BUNGALOW_ROOM_WOMAN_NW_PURPLE
-	_staff("BungalowRoomWomanPurple", NPC.Role.ROOM_WOMAN,
-		Vector3(rw_purple.x, surface_height.call(rw_purple), rw_purple.y),
-		-0.10, "#8d5878", "#3d3c44", Vector3(0.93, 0.95, 0.94))
 	var rw_se := Layout.BUNGALOW_ROOM_WOMAN_SE_PINK
 	_staff("BungalowRoomWomanSE", NPC.Role.ROOM_WOMAN,
 		Vector3(rw_se.x, surface_height.call(rw_se), rw_se.y),
-		PI - 0.08, "#b4596c", "#3a3840", Vector3(0.92, 0.95, 0.93))
+		-0.08, "#b4596c", "#3a3840", Vector3(0.92, 0.95, 0.93))
 	for tbl_idx in range(2):
 		var tbl: Vector2 = Layout.BUNGALOW_DINING_NW if tbl_idx == 0 else Layout.BUNGALOW_DINING_SE
 		for side: float in [-1.0, 1.0]:
@@ -244,6 +275,9 @@ func _village_people() -> void:
 				PI * 0.5 if side < 0.0 else -PI * 0.5,
 				"#7b746b" if (tbl_idx + int(side > 0.0)) % 2 == 0 else "#626d6b",
 				"#4e504f", Vector3.ONE)
+	var welder := Layout.BUNGALOW_HARDWARE_FRONT + Layout.VILLAGE_WELDER_OFFSET
+	_staff("VillageWelder", NPC.Role.WELDER, Vector3(welder.x, surface_height.call(welder), welder.y),
+		-PI * 0.5, "#454f59", "#393d42", Vector3.ONE)
 	var north_bungalow_loop := Curve2D.new()
 	for at: Vector2 in [
 		Vector2(67.1, -3.55), Vector2(112.2, -3.55), Vector2(113.2, -3.95),
@@ -262,6 +296,34 @@ func _village_people() -> void:
 		_pedestrian(south_bungalow_loop, 0.12 + i * 0.32, 32 + i, 1.24 + (i % 2) * 0.11)
 
 
+func _starlight_people() -> void:
+	for entry in [[3, "StarlightBarista", NPC.Role.TEA_CLERK, "#b8a387"],
+			[2, "StarlightClerk", NPC.Role.BOUTIQUE_CLERK, "#668b7d"]]:
+		var profile: Array = Layout.NIGHTLIFE_STOREFRONTS[entry[0]]
+		var at := Layout.nightlife_forecourt(profile, 2.95) + Vector2(0, 1.58)
+		_staff(entry[1], entry[2], Vector3(at.x, surface_height.call(at), at.y),
+			Layout.nightlife_yaw(profile), entry[3], "#544b47", Vector3(0.97, 0.97, 0.97))
+	var cook := Layout.terrace_center(1,3.15) - Vector2(.97,0)
+	_staff("StarlightGrill",NPC.Role.GRILL_COOK,Vector3(cook.x,surface_height.call(cook),cook.y),
+		PI*.5,"#9c6041","#3f4046",Vector3.ONE)
+	var jackets := ["#556b7d","#c58169","#6f7453","#a1717d","#846043","#759890"]
+	for index in [0,1,3]:
+		var table := Layout.terrace_center(index,-3.15)
+		for seat in 2:
+			var pos := table + (Vector2(.71,0) if seat==0 else Vector2(-.04,.93))
+			var facing := -PI*.5 if seat==0 else PI
+			_staff("Terrace%d%s" % [index,"A" if seat==0 else "B"],NPC.Role.PATIO_GUEST,
+				Vector3(pos.x,surface_height.call(pos),pos.y),facing,jackets[terrace_guests.size()],"#43464a",Vector3.ONE)
+			terrace_guests[clerks.back()] = Layout.NIGHTLIFE_STOREFRONTS[index][0]
+	var loop := Curve2D.new()
+	for at: Vector2 in [Vector2(9.35, 61.7), Vector2(9.35, 103.9),
+			Vector2(12.65, 103.9), Vector2(12.65, 61.7)]:
+		loop.add_point(at)
+	loop.add_point(loop.get_point_position(0))
+	for i in range(3):
+		_pedestrian(loop, 0.09 + i * 0.34, 33 + i, 1.35 + 0.09 * i)
+
+
 func _chess_players() -> void:
 	for side: float in [-1.0, 1.0]:
 		var place := Layout.CHESS_TABLE + Vector2(0, side * Layout.CHESS_SEAT_DISTANCE)
@@ -271,25 +333,25 @@ func _chess_players() -> void:
 
 
 func _wenming_people() -> void:
-	# 听风花语花店店员（10:00-22:00）：开门走出门口，在三层花架旁忙碌打理花束
+	# 听风花语花店店员（10:00-22:00）：开门走出门口，在花架旁忙碌打理花束
 	_staff("WenmingFlorist", NPC.Role.FLORIST, Vector3(-12.16, 0.15, 33.88), 0.72,
 		"#ddd6c7", "#48494b", Vector3(0.92, 0.96, 0.94))
-	# 正宗川渝桥洞火锅迎客店员（10:00-02:00）：开门站在主拱门外迎客
+	# 重庆桥洞火锅迎客店员（10:00-02:00）：开门站在主拱门外迎客
 	_staff("WenmingHotpotStaff", NPC.Role.NOODLE_OWNER, Vector3(-24.90, 0.15, 33.52), -0.22,
 		"#6d423e", "#3c3d40", Vector3(0.99, 0.97, 0.98))
-	# 淮扬楼迎宾（10:00-24:00）：开门站在门旁迎客
+	# 淮阳楼迎宾（10:00-24:00）：开门站在门旁迎客
 	_staff("WenmingHuaiyangHost", NPC.Role.BOUTIQUE_CLERK, Vector3(11.45, 0.15, 33.50), -0.15,
 		"#6c4045", "#383a3e", Vector3(0.92, 0.96, 0.94))
 	# Bread Show 面包房店内店员（10:00-21:00）：站在店内展柜后，门口不站人
-	_staff("WenmingBakeryClerk", NPC.Role.BOUTIQUE_CLERK, Vector3(-2.20, 0.24, 31.10), 0.0,
+	_staff("WenmingBakeryClerk", NPC.Role.BOUTIQUE_CLERK, Vector3(Layout.BAKERY_X+.59,.24,Layout.WENMING_SHOP_FRONT-4.06), 0.0,
 		"#dfd6c5", "#4c4a47", Vector3(0.91, 0.95, 0.94))
 	# vivo / OPPO 手机专卖店内店员（10:00-22:00）：站在店内展台旁，门口不站人
 	_staff("WenmingPhoneClerk", NPC.Role.REALTY_AGENT, Vector3(24.55, 0.24, 30.65), -0.15,
 		"#e0ddd5", "#363b42", Vector3(0.99, 0.98, 0.98))
 	# Lucky coffee 咖啡店内咖啡师（10:00-24:00）：站在店内吧台后，门口不站人
-	_staff("WenmingBarista", NPC.Role.NOODLE_OWNER, Vector3(31.55, 0.24, 29.90), 0.0,
+	_staff("WenmingBarista", NPC.Role.NOODLE_OWNER, Vector3(31.55, 0.24, 29.79), 0.0,
 		"#dad3c5", "#3d3b39", Vector3(0.96, 0.97, 0.97))
-	# 正宗川渝桥洞火锅随机堂食客人（按桌成组随时段、天数及每次开局随机入座）
+	# 重庆桥洞火锅随机堂食客人（按桌成组随时段、天数及每次开局随机入座）
 	_populate_hotpot_diners()
 	# 深夜食堂（12:00-02:00）：门口不设店员，直接靠近店门交互进入堂食
 
@@ -303,20 +365,12 @@ func _populate_hotpot_diners() -> void:
 	var hair_cols := ["#272320", "#352e29", "#463932", "#52443b"]
 	var men_models := [NPC.Avatar.Model.MAN_1, NPC.Avatar.Model.MAN_2, NPC.Avatar.Model.MAN_3]
 	var women_models := [NPC.Avatar.Model.WOMAN_1, NPC.Avatar.Model.WOMAN_2, NPC.Avatar.Model.WOMAN_3]
-	var seat_offsets: Array[Array] = [
-		[Vector3(0.0, 0.0, -0.72), 0.0],
-		[Vector3(0.0, 0.0, 0.72), PI],
-		[Vector3(-0.96, 0.0, 0.0), PI * 0.5],
-		[Vector3(0.96, 0.0, 0.0), -PI * 0.5],
-	]
 	_hotpot_table_groups.clear()
 	hotpot_diners.clear()
 	for ti in range(Layout.HOTPOT_TABLES.size()):
-		var t2 := Layout.HOTPOT_TABLES[ti]
 		var group: Array[NPC] = []
-		for si in range(seat_offsets.size()):
-			var off: Vector3 = seat_offsets[si][0]
-			var yaw := float(seat_offsets[si][1]) + rng.randf_range(-0.08, 0.08)
+		for si in 4:
+			var seat := Layout.hotpot_seat(ti,si)
 			var d := NPC.new()
 			d.name = "HotpotDiner_%d_%d" % [ti, si]
 			d.role = NPC.Role.DINER
@@ -330,8 +384,8 @@ func _populate_hotpot_diners() -> void:
 			d.trousers = trousers_cols[rng.randi() % trousers_cols.size()]
 			d.skin_color = skin_cols[rng.randi() % skin_cols.size()]
 			d.hair_color = hair_cols[rng.randi() % hair_cols.size()]
-			d.position = Vector3(t2.x + off.x, 0.24, t2.y + off.z)
-			d.rotation.y = yaw
+			d.transform = seat
+			d.rotate_y(rng.randf_range(-.055,.055))
 			d.scale = Vector3(0.95, 0.94, 0.95) if is_woman else Vector3(0.98, 0.97, 0.98)
 			d.phase = rng.randf()
 			add_child(d)
@@ -462,7 +516,7 @@ func _pedestrian(path: Curve2D, start: float, look: int, pace: float) -> void:
 	actor.outfit = jackets[look % jackets.size()]
 	actor.trousers = pants[look % pants.size()]
 	actor.long_hair = look % 3 == 1 or look % 5 == 3
-	actor.young_woman = look in [1, 3, 4, 7, 8, 10, 13, 16, 25, 27, 28, 30, 33]
+	actor.young_woman = look in [1, 3, 4, 7, 8, 10, 13, 16, 25, 27, 28, 30, 33, 36, 39]
 	var models := [NPC.Avatar.Model.WOMAN_1, NPC.Avatar.Model.WOMAN_2, NPC.Avatar.Model.WOMAN_3] 		if actor.young_woman else [NPC.Avatar.Model.MAN_1, NPC.Avatar.Model.MAN_2, NPC.Avatar.Model.MAN_3]
 	actor.avatar_model = models[(look + floori(look / 3.0)) % models.size()]
 	actor.avatar_age = NPC.Avatar.Age.MIDDLE_AGED if look % 4 == 2 else NPC.Avatar.Age.YOUNG_ADULT
@@ -494,22 +548,44 @@ func _pedestrian(path: Curve2D, start: float, look: int, pace: float) -> void:
 	walkers.append(route)
 
 
+const NPC_CULL_DIST_SQ := 30.0 * 30.0
+const CAR_CULL_DIST_SQ := 64.0 * 64.0
+
+
 func step(delta: float, player: Vector2, player_radius: float, camera: Camera3D = null) -> void:
 	elapsed += delta
 	anim_tick += 1
 	var frustum: Array[Plane] = camera.get_frustum() if camera != null else []
+	var check_cull := (anim_tick % 4) == 1
 	for i in range(clerks.size()):
 		var clerk := clerks[i]
 		if not clerk.visible:
+			continue
+		var dx := clerk.position.x - player.x
+		var dz := clerk.position.z - player.y
+		var raw_dist_sq := dx * dx + dz * dz
+		if check_cull:
+			clerk.set_render_culled(raw_dist_sq > NPC_CULL_DIST_SQ)
+		if raw_dist_sq > 625.0:
 			continue
 		if clerk.has_meta("choreo_walking") and bool(clerk.get_meta("choreo_walking")):
 			continue
 		var dist_sq := _npc_view_dist_sq(frustum, clerk.position, player)
 		if dist_sq < 0.0:
 			continue
-		var stride := 2 if dist_sq < 100.0 else 3
+		var stride := 1 if dist_sq < 32.0 else 2 if dist_sq < 100.0 else 4
 		if (anim_tick + i) % stride == 0:
+			clerk.look_toward(player,delta*stride)
 			clerk.work(elapsed + i * 0.76)
+	# Estate and labor-market actors remain under their own schedule parents.
+	for i in residents.size():
+		var resident := residents[i]
+		if not resident.is_visible_in_tree():
+			continue
+		var dist := _npc_view_dist_sq(frustum,resident.global_position,player)
+		if dist >= 0 and (anim_tick+i)%2==0:
+			resident.look_toward(player,delta*2.0)
+			resident.work(elapsed+1.29*i)
 	for i in range(walkers.size()):
 		_walk_pedestrian(walkers[i], i, delta, player, player_radius, frustum)
 	_drive_cars(delta, player, player_radius)
@@ -536,17 +612,43 @@ func _walk_pedestrian(walker: Pedestrian, index: int, delta: float, player: Vect
 		player_radius: float, frustum: Array[Plane]) -> void:
 	var actor := walker.actor
 	var before := Vector2(actor.position.x, actor.position.z)
+	var pdx := before.x - player.x
+	var pdz := before.y - player.y
+	var raw_dist_sq := pdx * pdx + pdz * pdz
+	if raw_dist_sq > NPC_CULL_DIST_SQ:
+		actor.set_render_culled(true)
+		walker.pending_delta += delta
+		if (anim_tick + index) % 12 == 0:
+			var length_far := walker.path.get_baked_length()
+			walker.progress = fposmod(walker.progress + walker.pace * walker.pending_delta, length_far)
+			walker.pending_delta = 0.0
+			walker.pending_motion = Vector2.ZERO
+			walker.pose_delta = 0.0
+			var at_far := walker.path.sample_baked(walker.progress)
+			actor.position = Vector3(at_far.x, actor.position.y, at_far.y)
+		return
+	actor.set_render_culled(false)
+	walker.pending_delta += delta
+	if raw_dist_sq > 32.0 and (anim_tick + index) % 2 != 0:
+		return
+	var step_dt := walker.pending_delta
+	walker.pending_delta = 0.0
 	var length := walker.path.get_baked_length()
-	var advance := walker.pace * delta
+	var advance := walker.pace * step_dt
 	for ahead in walkers:
 		if ahead != walker and ahead.path == walker.path:
 			var gap := fposmod(ahead.progress - walker.progress, length)
 			advance = minf(advance, maxf(0.0, gap - 0.72))
 	var next_progress := fposmod(walker.progress + advance, length)
-	var at := walker.path.sample_baked(next_progress)
+	var baked_at := walker.path.sample_baked(next_progress)
+	var at := baked_at
 	var wrapped := next_progress < walker.progress
+	var deviated := false
 	if not wrapped:
-		at = _give_room_to_oncoming(walker, at)
+		var room_at := _give_room_to_oncoming(walker, at)
+		if room_at != at:
+			at = room_at
+			deviated = true
 	var close_to_player := at.distance_squared_to(player) < 2.0 and not wrapped
 	if close_to_player and absf(at.x - player.x) < 1.12:
 		var side := -1.0 if at.y < player.y else 1.0
@@ -555,34 +657,37 @@ func _walk_pedestrian(walker: Pedestrian, index: int, delta: float, player: Vect
 		var other_side := at - Vector2(0, side * shift)
 		if _sidewalk_clear(side_step, PEDESTRIAN_RADIUS) and side_step.distance_to(player) > at.distance_to(player):
 			at = side_step
+			deviated = true
 		elif _sidewalk_clear(other_side, PEDESTRIAN_RADIUS) and other_side.distance_to(player) > at.distance_to(player):
 			at = other_side
+			deviated = true
 	if not wrapped:
-		at = before.move_toward(at, walker.pace * delta * 1.24)
+		at = before.move_toward(at, walker.pace * step_dt * 1.24)
 		if blocks_traffic(at, PEDESTRIAN_RADIUS) and not blocks_traffic(before, PEDESTRIAN_RADIUS):
 			at = before
-		if not _sidewalk_clear(at, PEDESTRIAN_RADIUS) and _sidewalk_clear(before, PEDESTRIAN_RADIUS):
+		if deviated and not _sidewalk_clear(at, PEDESTRIAN_RADIUS) and _sidewalk_clear(before, PEDESTRIAN_RADIUS):
 			at = before
 		var clearance := player_radius + PEDESTRIAN_RADIUS + 0.03
 		if at.distance_squared_to(player) < clearance * clearance and at.distance_squared_to(player) < before.distance_squared_to(player):
 			at = before
-	if wrapped or (not at.is_equal_approx(before) and at.distance_to(walker.path.sample_baked(next_progress)) < 0.63):
+	if wrapped or (not at.is_equal_approx(before) and at.distance_to(baked_at) < 0.63):
 		walker.progress = next_progress
 	actor.position = Vector3(at.x, surface_height.call(at), at.y)
 	var motion := Vector2.ZERO if wrapped else at - before
 	var dist_sq := _npc_view_dist_sq(frustum, actor.position, player)
 	if dist_sq >= 0.0:
 		walker.pending_motion += motion
-		walker.pending_delta += delta
-		var stride := 1 if dist_sq < 81.0 else 2
+		walker.pose_delta += step_dt
+		var stride := 1 if dist_sq < 32.0 else 2 if dist_sq < 100.0 else 4
 		if (anim_tick + index) % stride == 0:
-			var dt := maxf(walker.pending_delta, 0.0001)
+			var dt := maxf(walker.pose_delta, 0.0001)
+			actor.look_toward(player,dt)
+			walker.pose_delta = 0.0
 			actor.animate(walker.pending_motion, walker.pending_motion.length() / dt, dt)
 			walker.pending_motion = Vector2.ZERO
-			walker.pending_delta = 0.0
 	else:
+		walker.pose_delta = 0.0
 		walker.pending_motion = Vector2.ZERO
-		walker.pending_delta = 0.0
 		if motion.length_squared() > 0.000001:
 			actor.rotation.y = atan2(motion.x, motion.y)
 
@@ -626,8 +731,14 @@ func _drive_cars(delta: float, player: Vector2, player_radius: float) -> void:
 		car.speed = move_toward(car.speed, target, delta * (CAR_BRAKE if target < car.speed else 2.2))
 		var travel := minf(car.speed * delta, car.clearance)
 		car.move_along(travel * car.heading)
-		for wheel in car.wheels:
-			wheel.rotate_object_local(Vector3.UP, -travel / 0.31)
+		var cdx := car.body.position.x - player.x
+		var cdz := car.body.position.z - player.y
+		var near_car := (cdx * cdx + cdz * cdz) <= CAR_CULL_DIST_SQ
+		if car.body.visible != near_car:
+			car.body.visible = near_car
+		if near_car:
+			for wheel in car.wheels:
+				wheel.rotate_object_local(Vector3.UP, -travel / car.wheel_radius)
 
 
 func _stop_line(car: Car) -> float:

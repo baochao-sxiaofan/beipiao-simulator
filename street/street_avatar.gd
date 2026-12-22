@@ -159,7 +159,8 @@ func _arm(side: String) -> Limb:
 
 func follow(body: Node3D, head: Node3D, ankles: Array[Node3D], elbows: Array[Node3D],
 		driver_ankle: float, driver_forearm: float, seated: bool, hands: Hands, gait_blend: float,
-		running_grip: float, torso_euler: Vector3 = Vector3.ZERO) -> void:
+		running_grip: float, torso_euler: Vector3 = Vector3.ZERO, ride_grips: Array[Vector3] = [],
+		ride_axes: Array[Vector3] = []) -> void:
 	var body_pose := body.transform
 	var pelvis := rest[hips_id]
 	pelvis.origin += body_pose.origin - Vector3.UP * default_pelvis
@@ -201,6 +202,7 @@ func follow(body: Node3D, head: Node3D, ankles: Array[Node3D], elbows: Array[Nod
 	var spine_top_id: int = hips_id if spine_ids.is_empty() else spine_ids[spine_ids.size() - 1]
 	var spine_top_pose := _pose(spine_top_id)
 	var actor_space := global_transform.affine_inverse()
+	var using_bars := ride_grips.size() == 2 and ride_axes.size() == 2
 	for i in range(2):
 		var leg := legs[i]
 		var foot := actor_space * ankles[i].global_transform
@@ -223,14 +225,24 @@ func follow(body: Node3D, head: Node3D, ankles: Array[Node3D], elbows: Array[Nod
 			var arm_fwd := clampf(arm_rel.z / 0.25, -1.0, 1.0)
 			var arm_elev := clampf((arm_rel.y + 0.18) / 0.28, 0.0, 1.0)
 			# Compensate for T-pose rest clavicles & add anatomical scapular elevation + protraction.
-			var roll := (-side_sign * 0.26 if lower_clavicles else 0.0) - side_sign * arm_elev * 0.15
-			var drop := (-0.010 if lower_clavicles else 0.0) + arm_elev * 0.014
+			var roll := (-side_sign * 0.26 if lower_clavicles else 0.0) - side_sign * arm_elev * (0.05 if using_bars else 0.15)
+			var drop := (-0.010 if lower_clavicles else 0.0) + arm_elev * 0.014 - (0.016 if using_bars else 0.0)
 			var clav_local := Basis.from_euler(Vector3(0.0, -side_sign * arm_fwd * 0.12, roll))
 			var cl_offset := rest[spine_top_id].basis.inverse() * (rest[clav_id].origin - rest[spine_top_id].origin)
 			_set_pose(clav_id, Transform3D(chest_basis * clav_local * rest[clav_id].basis,
 				spine_top_pose.origin + spine_top_pose.basis * cl_offset + chest_basis.y * drop))
 		var shoulder := _pose(arm.upper).origin
 		var reach: Array[Vector3] = []
+		if using_bars:
+			var fallback := ride_grips[i] - shoulder
+			var inward := ride_axes[i].normalized() * (1.0 if i == 0 else -1.0)
+			var pole := chest_basis * Vector3(-0.20 if i == 0 else 0.20, -0.95, -0.04)
+			var wrist := ride_grips[i] - fallback.normalized() * 0.052 + chest_basis.y * 0.005
+			reach = _two_bone_reach(arm, wrist - shoulder, pole)
+			wrist = ride_grips[i] - reach[1].normalized() * 0.052 + chest_basis.y * 0.005
+			reach = _two_bone_reach(arm, wrist - shoulder, pole)
+			_follow_arm(i, shoulder, reach, chest_basis, hands, (inward + chest_basis.y * 0.20).normalized())
+			continue
 		if gait_blend < 1.0:
 			var target := elbow * Vector3(0, -driver_forearm, 0.006)
 			reach = _two_bone_reach(arm, target - shoulder, elbow.origin - shoulder)
@@ -354,7 +366,8 @@ func _follow_leg(limb: Limb, target: Vector3, forward: Vector3, foot_delta: Basi
 		_set_pose(toe_id, Transform3D(toe_basis, toe_pos))
 
 
-func _follow_arm(side: int, shoulder: Vector3, reach: Array[Vector3], chest: Basis, hands: Hands) -> void:
+func _follow_arm(side: int, shoulder: Vector3, reach: Array[Vector3], chest: Basis, hands: Hands,
+		grip_axis: Vector3 = Vector3.ZERO) -> void:
 	var arm := arms[side]
 	var across := lerpf(1.0, -1.0, float(side))
 	var direction := reach[1].normalized()
@@ -363,7 +376,10 @@ func _follow_arm(side: int, shoulder: Vector3, reach: Array[Vector3], chest: Bas
 	# Projecting the old elbow axis directly had reversed the palm and the back of the hand.
 	var neutral_thumb := chest * (Quaternion(Vector3.DOWN, local_ray) * Vector3.BACK)
 	var thumbward := neutral_thumb
-	if hands == Hands.PHONE_LEFT:
+	if not grip_axis.is_zero_approx():
+		var usable := grip_axis - direction * grip_axis.dot(direction)
+		thumbward = neutral_thumb.lerp(grip_axis, smoothstep(0.18, 0.78, usable.length()) * 0.82)
+	elif hands == Hands.PHONE_LEFT:
 		if side == 1:
 			# Hold the left forearm naturally upright-angled so the phone stays portrait and tilted toward her face.
 			var phone_thumb := (chest.x * 0.34 + chest.y * 0.92 - chest.z * 0.18).normalized()
@@ -437,51 +453,49 @@ func _materials(imported: Node3D, shirt: Color, trousers: Color, use_imported_ma
 			part.material_overlay = outline
 			if elder_face == 1.0:
 				part.mesh = _older_face(part.mesh as ArrayMesh)
-		var hair := part.name.begins_with("h_wig")
-		if hair and two_sided_hair == null:
-			two_sided_hair = Shader.new()
-			two_sided_hair.code = Surface.code.replace("render_mode diffuse_burley, specular_schlick_ggx;",
-				"render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;")
-		for slot in range(part.mesh.get_surface_count()):
-			var original := part.mesh.surface_get_material(slot) as BaseMaterial3D
-			if original == null or original.albedo_texture == null:
-				continue
-			var key := [original, shirt, trousers, elder_face]
-			var material: ShaderMaterial
-			if material_cache.has(key):
-				material = material_cache[key]
-			else:
-				material = ShaderMaterial.new()
-				material.shader = two_sided_hair if hair else Surface
-				material.set_shader_parameter("tint", Color.WHITE)
-				material.set_shader_parameter("finish", 6)
-				material.set_shader_parameter("grain", 0.14)
-				material.set_shader_parameter("patina_strength", 0.65)
-				material.set_shader_parameter("shadow_hatching", 0.58)
-				material.set_shader_parameter("patina_texture", Patina)
-				material.set_shader_parameter("local_patina", true)
-				material.set_shader_parameter("avatar_albedo_enabled", true)
-				material.set_shader_parameter("avatar_albedo", original.albedo_texture)
-				material.set_shader_parameter("avatar_clip_alpha", original.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED)
-				material.set_shader_parameter("avatar_shirt", shirt)
-				material.set_shader_parameter("avatar_trousers", trousers)
-				material.set_shader_parameter("avatar_age", elder_face)
-				material_cache[key] = material
-			part.set_surface_override_material(slot, material)
+		_apply_palette(part,shirt,trousers)
+
+
+func _apply_palette(part: MeshInstance3D, shirt: Color, trousers: Color) -> void:
+	var hair := part.name.begins_with("h_wig")
+	if hair and two_sided_hair == null:
+		two_sided_hair = Shader.new()
+		two_sided_hair.code = Surface.code.replace("render_mode diffuse_burley, specular_schlick_ggx;",
+			"render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;")
+	for slot in range(part.mesh.get_surface_count()):
+		var original := part.mesh.surface_get_material(slot) as BaseMaterial3D
+		if original == null or original.albedo_texture == null:
+			continue
+		var key := [original, shirt, trousers, elder_face]
+		var material: ShaderMaterial
+		if material_cache.has(key):
+			material = material_cache[key]
+		else:
+			material = ShaderMaterial.new()
+			material.shader = two_sided_hair if hair else Surface
+			material.set_shader_parameter("tint", Color.WHITE)
+			material.set_shader_parameter("finish", 6)
+			material.set_shader_parameter("grain", 0.14)
+			material.set_shader_parameter("patina_strength", 0.65)
+			material.set_shader_parameter("shadow_hatching", 0.58)
+			material.set_shader_parameter("patina_texture", Patina)
+			material.set_shader_parameter("local_patina", true)
+			material.set_shader_parameter("avatar_albedo_enabled", true)
+			material.set_shader_parameter("avatar_albedo", original.albedo_texture)
+			material.set_shader_parameter("avatar_clip_alpha", original.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED)
+			material.set_shader_parameter("avatar_shirt", shirt)
+			material.set_shader_parameter("avatar_trousers", trousers)
+			material.set_shader_parameter("avatar_age", elder_face)
+			material_cache[key] = material
+		part.set_surface_override_material(slot, material)
 
 
 func set_clothes(shirt: Color, trousers: Color) -> void:
+	# Bind a palette from the same cache used by the initial outfit. Never
+	# change the shared uniforms on another character with the same model.
 	for part: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
-		for slot in range(part.mesh.get_surface_count()):
-			var mat := part.get_surface_override_material(slot) as ShaderMaterial
-			if mat == null:
-				continue
-			if not part.has_meta("unique_clothes_mat_%d" % slot):
-				mat = mat.duplicate() as ShaderMaterial
-				part.set_surface_override_material(slot, mat)
-				part.set_meta("unique_clothes_mat_%d" % slot, true)
-			mat.set_shader_parameter("avatar_shirt", shirt)
-			mat.set_shader_parameter("avatar_trousers", trousers)
+		if part.mesh!=null and part.get_surface_override_material_count()>0:
+			_apply_palette(part,shirt,trousers)
 
 
 func _older_face(source: ArrayMesh) -> ArrayMesh:

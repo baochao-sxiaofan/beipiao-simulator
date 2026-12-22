@@ -1,5 +1,7 @@
 extends Control
 
+const Phone = preload("res://street/street_phone.gd")
+const People = preload("res://street/street_interactions.gd")
 const Typeface = preload("res://scripts/typeface.gd")
 const QIAO_OVERNIGHT_PICTURE = preload("res://street/cutscenes/qiao-ya-overnight-v5.png")
 
@@ -10,12 +12,12 @@ signal outfit_changed(shirt: Color, pants: Color)
 signal food_eaten(item_name: String, restore: float)
 signal hunger_shifted(delta_hunger: float)
 
-const PAPER := Color("#29241f")
-const INK := Color("#eee2cc")
-const MUTED := Color("#bfb19d")
-const ACCENT := Color("#d2a587")
-const BORDER := Color("#655548")
-const BAG_MAX_SIZE := Vector2(600, 560)
+const PAPER := Color("#192924")
+const INK := Color("#f6f2df")
+const MUTED := Color("#b2c3b7")
+const ACCENT := Color("#f8c780")
+const BORDER := Color("#40554c")
+const BAG_MAX_SIZE := Vector2(674, 594)
 const BAG_SCREEN_MARGIN := 24.0
 const STARTING_CASH := 1500
 const PERIOD_NAMES: Array[String] = ["上午", "下午", "傍晚", "夜晚"]
@@ -26,6 +28,7 @@ var period := 1 # 0=上午, 1=下午, 2=傍晚, 3=夜晚
 var minutes_of_day := 14.0 * 60.0 # Starts at 14:00 (Day 1 afternoon)
 
 var purchases: Dictionary[String, int] = {"便携面包": 2, "矿泉水": 1}
+var item_prices: Dictionary[String, int] = {}
 var item_tags: Dictionary[String, String] = {"便携面包": "food", "矿泉水": "drink"}
 var current_hunger_display := 80.0
 var current_max_stamina_display := 105.0
@@ -58,6 +61,7 @@ var chen_backstory_told := false
 var chen_drank := false
 var chen_truck_job := false
 
+var met_in_story := {}
 var shen_bought := false
 var shen_wechat := false
 var shen_dinner_done := false
@@ -65,6 +69,7 @@ var shen_dinner_done := false
 var person: Dictionary = {}
 var transitioning := false
 var qiao_overnight_walk: Callable
+var rest_at_home: Callable
 var editing_cash := false
 var prompt: Button
 var callout: PanelContainer
@@ -85,6 +90,14 @@ var balance: Label
 var choice_scroll: ScrollContainer
 var choices: VBoxContainer
 var bag_body: VBoxContainer
+var bag_tab := 0
+var bag_tabs: HBoxContainer
+var phone: Phone
+var phone_button: Button
+var friend_button: Button
+var contact_key := ""
+var text_scroll: ScrollContainer
+var _bold_font := Typeface.at_weight(700)
 
 
 func _ready() -> void:
@@ -109,14 +122,26 @@ func _ready() -> void:
 	wallet.tooltip_text = "查看背包、穿搭与记事"
 	add_child(wallet)
 	wallet.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	wallet.offset_left = -355
-	wallet.offset_right = -40
+	wallet.offset_left = -456
+	wallet.offset_right = -156
 	wallet.offset_top = 34
 	wallet.offset_bottom = 76
 	_show_balance()
 
+	phone_button = _button("P   手机", toggle_phone)
+	phone_button.name = "PhoneButton"
+	phone_button.focus_mode = FOCUS_NONE
+	phone_button.tooltip_text = "We信、找工作、租房、学习与网购"
+	phone_button.add_theme_stylebox_override("normal",_frame(Color("#23344e"),Color("#7284a8"),Vector2(14,6)))
+	add_child(phone_button)
+	phone_button.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
+	phone_button.offset_left = -146
+	phone_button.offset_right = -40
+	phone_button.offset_top = 34
+	phone_button.offset_bottom = 76
+
 	shade = ColorRect.new()
-	shade.color = Color(0.067, 0.051, 0.041, 0.28)
+	shade.color = Color(0.036, 0.066, 0.055, 0.44)
 	shade.mouse_filter = MOUSE_FILTER_STOP
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -124,11 +149,44 @@ func _ready() -> void:
 
 	_build_dialogue()
 	_build_bag()
+	phone = Phone.new()
+	phone.name = "StreetPhone"
+	add_child(phone)
+	shade.visibility_changed.connect(_sync_overlay)
+	shade.gui_input.connect(_outside_phone)
 	_build_fade_veil()
 
 
+func _sync_overlay() -> void:
+	phone_button.visible = not shade.visible
+	wallet.visible = not shade.visible
+	if shade.visible:
+		callout.hide()
+		prompt.hide()
+	var hud := get_parent()
+	if hud.has_method("show_movement_controls"):
+		hud.show_movement_controls(not shade.visible)
+		hud.minimap.visible = not shade.visible
+
+
+func toggle_phone() -> void:
+	if dialogue.visible or bag.visible or transitioning:
+		return
+	if phone.visible:
+		dismiss()
+		return
+	shade.show()
+	phone.show()
+	phone.go_home()
+
+
+func _outside_phone(event: InputEvent) -> void:
+	if phone.visible and event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+		dismiss()
+
+
 func is_open() -> bool:
-	return dialogue.visible or bag.visible or transitioning
+	return dialogue.visible or bag.visible or phone.visible or transitioning
 
 
 func period_name() -> String:
@@ -267,7 +325,14 @@ func show_callout(message: String, screen_point: Vector2 = Vector2.ZERO) -> void
 
 
 func talk_to(profile: Dictionary) -> void:
+	phone.hide()
 	person = profile
+	contact_key = ""
+	for key in People.PEOPLE:
+		if People.PEOPLE[key].id == profile.get("id", ""):
+			contact_key = key
+			break
+	_refresh_friend_button()
 	var has_portrait := person.has("portrait") and person.portrait != null
 	portrait.visible = has_portrait
 	portrait.texture = person.portrait if has_portrait else null
@@ -287,11 +352,46 @@ func talk_to(profile: Dictionary) -> void:
 	_enter_npc_dialogue()
 
 
+func can_add_friend(key: String) -> bool:
+	if not People.PEOPLE.has(key):
+		return false
+	match key:
+		"MixueClerk": return yang_talked_jobs
+		"NoodleOwner": return chen_backstory_told or chen_drank
+		"VillageStreetWomanSalon": return qiao_story_told
+		"VillageStreetWomanInn": return xu_overnights > 0
+		"ClothingClerk": return shen_wechat or met_in_story.has(key)
+		_: return met_in_story.has(key)
+
+
+func _refresh_friend_button() -> void:
+	friend_button.visible = not contact_key.is_empty() and is_profile_open(person)
+	var added := phone.friends.has(contact_key)
+	var locked := not can_add_friend(contact_key)
+	friend_button.disabled = added or locked
+	friend_button.text = "已添加" if added else "待相识" if locked else "＋ 加好友"
+	friend_button.tooltip_text = "在 We信 中查看好友和消息"
+	if locked:
+		match contact_key:
+			"MixueClerk": friend_button.tooltip_text = "点过三杯饮料后，聊聊他的求职经历"
+			"NoodleOwner": friend_button.tooltip_text = "点过三次面后，听听陈哥的故事"
+			"ClothingClerk": friend_button.tooltip_text = "穿上金燕服饰买的衣服再来聊聊"
+			"VillageStreetWomanSalon", "VillageStreetWomanInn":
+				friend_button.tooltip_text = "听她聊起自己的经历后可以添加"
+			_: friend_button.tooltip_text = "先和对方聊两句"
+
+
+func _add_contact() -> void:
+	if phone.add_friend(contact_key):
+		_refresh_friend_button()
+
+
 func dismiss() -> void:
 	if transitioning:
 		return
 	var had_dialogue := dialogue.visible
 	editing_cash = false
+	phone.hide()
 	dialogue.hide()
 	bag.hide()
 	shade.hide()
@@ -303,7 +403,7 @@ func dismiss() -> void:
 
 
 func toggle_bag() -> void:
-	if dialogue.visible or transitioning:
+	if dialogue.visible or phone.visible or transitioning:
 		return
 	if bag.visible:
 		dismiss()
@@ -321,9 +421,9 @@ func _build_dialogue() -> void:
 	dialogue = PanelContainer.new()
 	add_child(dialogue)
 	dialogue.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	dialogue.offset_left = -490
-	dialogue.offset_right = 490
-	dialogue.offset_top = -472
+	dialogue.offset_left = -504
+	dialogue.offset_right = 504
+	dialogue.offset_top = -524
 	dialogue.offset_bottom = -32
 	dialogue.hide()
 
@@ -348,18 +448,24 @@ func _build_dialogue() -> void:
 	heading.add_child(speaker)
 	balance = _label("", 15, ACCENT)
 	heading.add_child(balance)
+	heading.add_theme_constant_override("separation",12)
+	friend_button = _button("＋ 加好友",_add_contact)
+	heading.add_child(friend_button)
+	var close := _button("结束",dismiss)
+	heading.add_child(close)
 	_show_balance()
 	location = _label("", 14, MUTED)
 	body.add_child(location)
 
 	body.add_child(HSeparator.new())
-	var text_scroll := ScrollContainer.new()
-	text_scroll.custom_minimum_size = Vector2(0, 128)
+	text_scroll = ScrollContainer.new()
+	text_scroll.custom_minimum_size = Vector2(0, 85)
 	text_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	text_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	body.add_child(text_scroll)
 
-	line = _label("", 18, INK)
+	line = _label("", 20, INK)
+	line.add_theme_constant_override("line_spacing",5)
 	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text_scroll.add_child(line)
@@ -367,11 +473,12 @@ func _build_dialogue() -> void:
 	choice_scroll = ScrollContainer.new()
 	choice_scroll.custom_minimum_size = Vector2(0, 84)
 	choice_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	choice_scroll.follow_focus = true
 	body.add_child(choice_scroll)
 
 	choices = VBoxContainer.new()
 	choices.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	choices.add_theme_constant_override("separation", 4)
+	choices.add_theme_constant_override("separation", 6)
 	choice_scroll.add_child(choices)
 	body.add_child(_label("↑↓ 选择    Enter 确认    Esc 关闭", 13, MUTED))
 
@@ -389,12 +496,21 @@ func _build_bag() -> void:
 	bag.add_child(layout)
 	var heading := HBoxContainer.new()
 	layout.add_child(heading)
-	var title := _label("背包", 24, INK, true)
+	var title := _label("随身背包", 27, INK, true)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_child(title)
 	var close_button := _button("关闭", dismiss)
 	close_button.tooltip_text = "Esc / B"
 	heading.add_child(close_button)
+	bag_tabs = HBoxContainer.new()
+	bag_tabs.add_theme_constant_override("separation",8)
+	layout.add_child(bag_tabs)
+	var tabs := ["物品", "衣橱", "技能", "记事", "时间"]
+	for i in tabs.size():
+		var button := _button(tabs[i], _switch_tab.bind(i))
+		button.size_flags_horizontal = SIZE_EXPAND_FILL
+		button.custom_minimum_size.y = 42
+		bag_tabs.add_child(button)
 	layout.add_child(HSeparator.new())
 
 	bag_scroll = ScrollContainer.new()
@@ -437,17 +553,38 @@ func _build_fade_veil() -> void:
 	fade_veil.hide()
 
 
+func _switch_tab(index: int) -> void:
+	bag_tab = index
+	bag_scroll.scroll_vertical = 0
+	_rebuild_bag_contents()
+
+
+func _bag_card() -> HBoxContainer:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel",_frame(Color("#22372f"),BORDER,Vector2(16,13)))
+	bag_body.add_child(card)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation",16)
+	card.add_child(row)
+	return row
+
+
 func _rebuild_bag_contents() -> void:
 	for child in bag_body.get_children():
 		bag_body.remove_child(child)
 		child.queue_free()
+	for i in bag_tabs.get_child_count():
+		var button := bag_tabs.get_child(i) as Button
+		button.add_theme_color_override("font_color",ACCENT if i == bag_tab else MUTED)
+		button.add_theme_stylebox_override("normal",_frame(Color("#394f3f") if i==bag_tab else PAPER,
+			ACCENT if i==bag_tab else BORDER,Vector2(10,6)))
 	var header := HFlowContainer.new()
 	header.add_theme_constant_override("h_separation", 8)
 	bag_body.add_child(header)
 	var date_lbl := _label("第 %d 天 · %s  %s" % [day, period_name(), time_text()], 18, INK, true)
 	date_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(date_lbl)
-	if editing_cash:
+	if editing_cash and bag_tab==4:
 		var input := LineEdit.new()
 		input.text = str(cash)
 		input.custom_minimum_size = Vector2(104, 30)
@@ -462,72 +599,92 @@ func _rebuild_bag_contents() -> void:
 		header.add_child(input)
 		input.call_deferred(&"grab_focus")
 		input.call_deferred(&"select_all")
-	else:
+	elif bag_tab==4 and OS.is_debug_build():
 		var cash_btn := _button("现金 ¥%d" % cash, _start_cash_edit)
 		cash_btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		cash_btn.custom_minimum_size.x = 112
 		cash_btn.tooltip_text = "开发测试：点击直接修改现金"
 		cash_btn.add_theme_color_override("font_color", ACCENT)
 		header.add_child(cash_btn)
-	var wear_text := worn_outfit if not worn_outfit.is_empty() else "自带旧衣"
-	_add_bag_text("当前穿着：%s    ·    饱食 %d/100  (体力上限 %d)" % [
-		wear_text, roundi(current_hunger_display), roundi(current_max_stamina_display)
-	], 14, ACCENT)
-	var skill_parts: Array[String] = []
-	if cooking_level > 0:
-		skill_parts.append("厨艺 Lv.%d" % cooking_level)
-	if driving_level > 0:
-		skill_parts.append("驾驶 Lv.%d" % driving_level)
-	if software_dev_level > 0:
-		skill_parts.append("软件开发 Lv.%d" % software_dev_level)
-	if not skill_parts.is_empty():
-		_add_bag_text("技能：%s" % " / ".join(skill_parts), 14, MUTED)
-
+	else:
+		header.add_child(_label("¥ %d" % cash,20,ACCENT,true))
+	_add_bag_text("饱食 %d / 100       体力上限 %d       穿着   %s" % [
+		roundi(current_hunger_display),roundi(current_max_stamina_display),
+		worn_outfit if not worn_outfit.is_empty() else "自带旧衣"],15,MUTED)
 	bag_body.add_child(HSeparator.new())
-	bag_body.add_child(_label("随身物品", 16, INK, true))
-	var has_items := false
+	match bag_tab:
+		0,1: _bag_items()
+		2:
+			for course in Phone.COURSES:
+				var row := _bag_card()
+				var title := _label(course.name,18,INK,true)
+				title.size_flags_horizontal = SIZE_EXPAND_FILL
+				row.add_child(title)
+				row.add_child(_label("等级   %d" % get(course.field),17,ACCENT,true))
+			bag_body.add_child(_button("打开手机学习",_study_on_phone))
+		3:
+			if notes.is_empty():
+				_add_bag_text("完成工作、上课或认识新朋友后，可以在这里回顾经历。",16,MUTED)
+			for i in range(notes.size()-1,-1,-1):
+				var note := _label(notes[i],16,INK)
+				note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				note.size_flags_horizontal = SIZE_EXPAND_FILL
+				_bag_card().add_child(note)
+		4: _bag_time()
+
+
+func _study_on_phone() -> void:
+	dismiss()
+	toggle_phone()
+	phone.show_tab(Phone.Section.STUDY)
+
+
+func _bag_items() -> void:
+	var count_rows := 0
 	for item_name: String in purchases:
 		var count: int = purchases[item_name]
-		if count <= 0:
+		var tag := String(item_tags.get(item_name,""))
+		if count <= 0 or (tag=="outfit") != (bag_tab==1):
 			continue
-		has_items = true
-		var tag := String(item_tags.get(item_name, ""))
-		if tag == "outfit":
-			var is_worn := worn_outfit == item_name
-			var btn_text := "%s（已穿）" % item_name if is_worn else "穿上 · %s" % item_name
-			var b := _button(btn_text, _equip_outfit_from_bag.bind(item_name))
-			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-			b.tooltip_text = btn_text
-			b.disabled = is_worn
-			bag_body.add_child(b)
-		elif tag == "food" or tag == "drink":
-			var restore := hunger_restore_for(item_name, tag)
-			var verb := "喝掉" if tag == "drink" else "吃掉"
-			var btn_text := "%s · %s ×%d  （饱食 +%d）" % [verb, item_name, count, roundi(restore)]
-			var b := _button(btn_text, _eat_item_from_bag.bind(item_name, tag, restore))
-			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-			b.tooltip_text = "点击食用，恢复饱食度并提升体力上限与恢复速度"
-			bag_body.add_child(b)
-		else:
-			_add_bag_text("· %s  × %d" % [item_name, count], 15, INK)
-	if not has_items:
-		bag_body.add_child(_label("背包里还是空的。", 14, MUTED))
+		count_rows += 1
+		var row := _bag_card()
+		var info := VBoxContainer.new()
+		info.size_flags_horizontal = SIZE_EXPAND_FILL
+		row.add_child(info)
+		var name_label := _label(item_name,19,INK,true)
+		name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		name_label.tooltip_text = item_name
+		info.add_child(name_label)
+		var detail := "随身物品"
+		var action: Button
+		if tag=="outfit":
+			var equipped := worn_outfit==item_name
+			detail = "服饰"
+			action = _button("已穿戴" if equipped else "穿上",_equip_outfit_from_bag.bind(item_name))
+			action.disabled = equipped
+		elif tag in ["food","drink"]:
+			var restore := hunger_restore_for(item_name,tag,item_prices.get(item_name,10))
+			detail = "%s    ·    饱食 +%d" % ["饮品" if tag=="drink" else "食物",roundi(restore)]
+			action = _button("饮用" if tag=="drink" else "食用",_eat_item_from_bag.bind(item_name,tag,restore))
+		info.add_child(_label(detail,15,MUTED))
+		row.add_child(_label("× %d" % count,17,ACCENT,true))
+		if action != null:
+			action.custom_minimum_size = Vector2(94,40)
+			action.size_flags_vertical = SIZE_SHRINK_CENTER
+			row.add_child(action)
+	if count_rows==0:
+		_add_bag_text("去金燕服饰挑件新衣吧。" if bag_tab==1 else "背包空了，去街边买点吃的吧。",16,MUTED)
 
-	if not notes.is_empty():
-		bag_body.add_child(HSeparator.new())
-		bag_body.add_child(_label("记事与消息", 16, INK, true))
-		for entry: String in notes:
-			_add_bag_text("· " + entry, 14, MUTED)
 
-	bag_body.add_child(HSeparator.new())
+func _bag_time() -> void:
+	bag_body.add_child(_button("休息一小时",_bag_advance_hour))
+	if not OS.is_debug_build():
+		return
+	_add_bag_text("开发调试    ·    快速调整营业时间或点击现金修改金额",14,MUTED)
 	var time_row := HFlowContainer.new()
 	time_row.add_theme_constant_override("h_separation", 6)
 	time_row.add_theme_constant_override("v_separation", 6)
 	bag_body.add_child(time_row)
-	var time_btn := _button("+1小时", _bag_advance_hour)
-	time_row.add_child(time_btn)
 	for preset: Array in [["09:58", 9.0, 58.0], ["11:58", 11.0, 58.0], ["20:58", 20.0, 58.0], ["21:58", 21.0, 58.0], ["23:58", 23.0, 58.0], ["01:58", 1.0, 58.0]]:
 		var pb := _button(String(preset[0]), _bag_jump_time.bind(float(preset[1]), float(preset[2])))
 		pb.tooltip_text = "开发测试：调至开关门前两分钟"
@@ -726,6 +883,7 @@ func _yang_stage1_part1() -> void:
 
 func _yang_stage1_part2() -> void:
 	yang_talked_jobs = true
+	_refresh_friend_button()
 	_add_note("杨子文：省城一本软件工程大三，住兴华小区，假期在蜜雪冰城兼职，正为找工作发愁。")
 	_clear_options()
 	line.text = "“别提了，回家投了快两百份简历，一共也没接到几份面试。\n我爸妈就住后面兴华小区，天天在家念叨‘你一个重点本科怎么连班都上不了，不行回家考个事业编’。他们压根不懂现在外面行情什么样。”"
@@ -858,6 +1016,7 @@ func _qiao_service(price: int, overnight: bool) -> void:
 			dialogue_closed.emit()
 		elif had_gift and not qiao_story_told:
 			qiao_story_told = true
+			_refresh_friend_button()
 			_add_note("乔雅提到：东巷头上最近总有几伙人神神秘秘的，不知道在做什么见不得人的事。")
 			dialogue.show()
 			_clear_options()
@@ -945,6 +1104,7 @@ func _xu_service(price: int, overnight: bool) -> void:
 				line.text = "“行，天晚了早点回去吧。”"
 		else:
 			if xu_overnights == 1:
+				_refresh_friend_button()
 				_add_note("许梓萱提到：商贸街东头那家铺面老板娘儿子在省城买房缺首付，下月底想低价转租，不走中介。")
 				line.text = "（夜里闲聊时，她提起自己农村初中毕业就外出打工，二十岁嫁给工友，对方后来赌博家暴，几年前离了婚才一个人来东巷租房。）\n“我前几天听说，商贸街东头那家杂货/小吃铺老板娘儿子在省城买房缺首付，下个月底就想把店低价转出去，不走中介，能省一大笔转让费。”"
 			elif xu_overnights == 2:
@@ -1023,6 +1183,7 @@ func _chen_after_buy(item: Array) -> void:
 
 func _chen_backstory() -> void:
 	chen_backstory_told = true
+	_refresh_friend_button()
 	_add_note("陈广林：当过兵、跑过大车、干过工地水电工，现在开牛肉板面馆。晚上收摊前可以找他喝酒聊天。")
 	_clear_options()
 	line.text = "“快八年了。年轻那会儿在部队待过，退伍后跑过几年大车，又去工地上干过水电。攒下这点钱回老家盘了这家面馆，图个踏实。\n哪天晚上收摊前你要有空，过来咱俩喝两盅。”"
@@ -1050,6 +1211,7 @@ func _chen_night_drinks() -> void:
 		_clear_options()
 		if not chen_drank:
 			chen_drank = true
+			_refresh_friend_button()
 			cooking_level = maxi(1, cooking_level + 1)
 			_add_note("陈广林教了熬卤、炝锅和家常盖饭的门道（厨艺 Lv.%d）；以后学会开卡车还可以找他介绍拉长途的活。" % cooking_level)
 			line.text = "（陈广林给你满上一小杯，豪爽碰杯）\n“来，走一个！在外头混，甭管最后干大干小，得先有两样饿不死的真手艺——你老哥就是靠这把子的灶台功夫，要是你有心思学，老哥有机会也教你几招。熬卤、炝锅、做家常盖饭，你要想自己开火一顿饭三五块钱搞定，练精了以后开个小餐馆都没问题！”"
@@ -1084,7 +1246,8 @@ func _chen_truck_trigger() -> void:
 
 func _shen_entry() -> void:
 	_clear_options()
-	var wearing_shop_clothes := not worn_outfit.is_empty() and owned_outfits.has(worn_outfit)
+	var wearing_shop_clothes := shen_bought and People.PEOPLE.ClothingClerk.items.any(
+		func(item: Array): return item[0]==worn_outfit)
 	if wearing_shop_clothes and not shen_wechat:
 		line.text = "“咦？你身上这件……是上次在咱们店里拿的那款吧？上身版型比挂在架子上好看多了，挺衬你的。”"
 		_option("“挺合身的，质量比网上买的强。”", _shen_add_wechat)
@@ -1137,18 +1300,23 @@ func _shen_after_buy(item: Array) -> void:
 
 
 func _shen_add_wechat() -> void:
-	shen_wechat = true
-	_add_note("沈清河：已加微信。专科毕业后在省城做了两年销售，压力太大回老家在金燕服饰上班。")
+	met_in_story["ClothingClerk"] = true
+	_refresh_friend_button()
 	_clear_options()
-	line.text = "“专科毕业后在省城干了两年销售，业绩指标、加班、房租压得人整宿睡不着，去年干脆辞了回老家喘口气。县城工资是低点，至少不用每天挤一小时地铁。\n对了，加个微信吧？以后店里来新款或者换季清仓我发朋友圈，有适合你的尺码我顺手给你留着。”"
+	line.text = "“专科毕业后在省城干了两年销售，业绩指标、加班、房租压得人整宿睡不着，去年干脆辞了回老家喘口气。县城工资是低点，至少不用每天挤一小时地铁。\n对了，加个 We信 吧？以后店里来新款或者换季清仓我发朋友圈，有适合你的尺码我顺手给你留着。”"
 	_option("“好啊，加好了。改天下班请你吃顿饭。”", _shen_wechat_done)
-	_option("“行，加好了，那我先逛逛。”", dismiss)
+	_option("“行，加好了，那我先逛逛。”", _shen_wechat_done.bind(true))
+	_option("“我先逛逛，回头再加你。”", dismiss)
 	_focus_first()
 
 
-func _shen_wechat_done() -> void:
+func _shen_wechat_done(leave := false) -> void:
+	_add_contact()
+	if leave:
+		dismiss()
+		return
 	_clear_options()
-	line.text = "“客气啦，那微信上约，我一般傍晚六点半就下班了。”"
+	line.text = "“客气啦，那 We信 上约，我一般傍晚六点半就下班了。”"
 	_option("离开", dismiss)
 	_focus_first()
 
@@ -1220,6 +1388,9 @@ func _generic_greeting() -> void:
 
 
 func _generic_reply(message: String) -> void:
+	if not contact_key.is_empty() and is_profile_open(person):
+		met_in_story[contact_key] = true
+		_refresh_friend_button()
 	_clear_options()
 	line.text = message
 	_option("返回", _generic_greeting)
@@ -1292,20 +1463,27 @@ func _add_item_menu_options(after_buy: Callable) -> void:
 
 
 func _purchase_item(item: Array, after_buy: Callable) -> void:
+	if not buy_item(item,1,not bool(person.get("dine_in",false))):
+		return
+	after_buy.call(item)
+
+
+func buy_item(item: Array, quantity: int, keep := true) -> bool:
 	var item_name := String(item[0])
 	var price := int(item[2])
 	var tag := String(item[3]) if item.size() > 3 else "food"
 	var extra: Dictionary = item[4] if item.size() > 4 and item[4] is Dictionary else {}
-	if cash < price:
-		return
-	cash -= price
-	if not bool(person.get("dine_in", false)):
-		purchases[item_name] = purchases.get(item_name, 0) + 1
+	if quantity < 1 or quantity > 99 or price < 0 or cash < price*quantity:
+		return false
+	cash -= price*quantity
+	if keep:
+		purchases[item_name] = purchases.get(item_name, 0) + quantity
 		item_tags[item_name] = tag
+		item_prices[item_name] = price
 		if tag == "outfit" and extra.has("shirt") and extra.has("pants"):
 			owned_outfits[item_name] = extra
 	_show_balance()
-	after_buy.call(item)
+	return true
 
 
 func _show_balance() -> void:
@@ -1316,6 +1494,8 @@ func _show_balance() -> void:
 
 
 func _clear_options() -> void:
+	text_scroll.scroll_vertical = 0
+	choice_scroll.scroll_vertical = 0
 	for child in choices.get_children():
 		choices.remove_child(child)
 		child.queue_free()
@@ -1324,7 +1504,7 @@ func _clear_options() -> void:
 func _focus_first() -> void:
 	if choice_scroll != null:
 		var count := choices.get_child_count()
-		choice_scroll.custom_minimum_size.y = clampf(float(count) * 38.0 + 6.0, 44.0, 176.0)
+		choice_scroll.custom_minimum_size.y = clampf(float(count) * 47.0, 47.0, 232.0)
 	for child in choices.get_children():
 		if child is Button and not (child as Button).disabled:
 			(child as Button).grab_focus()
@@ -1334,11 +1514,14 @@ func _focus_first() -> void:
 func _option(title: String, callback: Callable, trailing: String = "") -> Button:
 	var button := _button(title, callback)
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	button.custom_minimum_size.y = 32
+	button.custom_minimum_size.y = 41
+	button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	button.tooltip_text = title
 	choices.add_child(button)
 	if not trailing.is_empty():
 		var value := _label(trailing, 15, ACCENT)
 		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		button.add_child(value)
 		value.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		value.offset_right = -13
@@ -1360,7 +1543,7 @@ func _label(title: String, font_size: int, color: Color, heavy: bool = false) ->
 	text.add_theme_font_size_override("font_size", font_size)
 	text.add_theme_color_override("font_color", color)
 	if heavy:
-		text.add_theme_font_override("font", Typeface.at_weight(700))
+		text.add_theme_font_override("font", _bold_font)
 	return text
 
 
@@ -1369,16 +1552,17 @@ func _make_theme() -> Theme:
 	style.default_font = Typeface.at_weight(450)
 	style.default_font_size = 16
 	style.set_stylebox("panel", "PanelContainer", _frame(PAPER, BORDER, Vector2(20, 17)))
-	style.set_stylebox("normal", "Button", _frame(Color("#352e27"), BORDER, Vector2(12, 5)))
-	style.set_stylebox("hover", "Button", _frame(Color("#504033"), ACCENT, Vector2(12, 5)))
-	style.set_stylebox("pressed", "Button", _frame(Color("#604839"), ACCENT, Vector2(12, 5)))
-	style.set_stylebox("disabled", "Button", _frame(Color("#302b25"), BORDER, Vector2(12, 5)))
+	style.set_stylebox("normal", "Button", _frame(Color("#263c33"), BORDER, Vector2(12, 5)))
+	style.set_stylebox("hover", "Button", _frame(Color("#365746"), ACCENT, Vector2(12, 5)))
+	style.set_stylebox("pressed", "Button", _frame(Color("#467058"), ACCENT, Vector2(12, 5)))
+	style.set_stylebox("disabled", "Button", _frame(Color("#23302b"), BORDER, Vector2(12, 5)))
 	var focus := _frame(Color.TRANSPARENT, ACCENT, Vector2(12, 5))
+	focus.set_border_width_all(2)
 	focus.draw_center = false
 	style.set_stylebox("focus", "Button", focus)
 	for state: String in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
 		style.set_color(state, "Button", INK)
-	style.set_color("font_disabled_color", "Button", Color("#aa9c89"))
+	style.set_color("font_disabled_color", "Button", Color("#98ab9d"))
 	var rule := StyleBoxLine.new()
 	rule.color = BORDER
 	rule.thickness = 1
@@ -1395,6 +1579,7 @@ func _frame(fill: Color, stroke: Color, padding: Vector2) -> StyleBoxFlat:
 	box.bg_color = fill
 	box.border_color = stroke
 	box.set_border_width_all(1)
+	box.set_corner_radius_all(9)
 	box.content_margin_left = padding.x
 	box.content_margin_right = padding.x
 	box.content_margin_top = padding.y

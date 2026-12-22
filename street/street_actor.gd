@@ -4,13 +4,13 @@ const Surface = preload("res://street/graphite_surface.gdshader")
 const Patina = preload("res://street/textures/painted-patina.png")
 const CharacterInk = preload("res://street/character_ink.gdshader")
 const Avatar = preload("res://street/street_avatar.gd")
-const Locomotion = preload("res://street/animations/locomotion.res")
 const PlayerVehicles = preload("res://street/street_player_vehicles.gd")
 
 enum RideMode { FOOT, BICYCLE, EBIKE }
 
-# Track order in the retargeted Quaternius loops. Phase zero is right-foot contact.
-enum MotionTrack { PELVIS, FOOT, RIGHT_UPPER, RIGHT_LOWER, LEFT_UPPER, LEFT_LOWER, CHEST, FOOT_PITCH }
+# (pelvis pitch, torso pitch, pelvis bank) for braced and active contact poses.
+const BICYCLE_SEATED := [Vector3(0.045, 0.258, 0.024), Vector3(0.070, 0.313, 0.0)]
+const EBIKE_SEATED := [Vector3(0.028, 0.161, 0.033), Vector3(0.042, 0.206, 0.0)]
 
 const HIP_HEIGHT := 0.925
 const THIGH := 0.433
@@ -202,18 +202,25 @@ func reset_pose() -> void:
 	_pose()
 
 
-func animate(direction: Vector2, speed: float, delta: float) -> void:
+func ride_controls(direction: Vector2, delta: float) -> Vector2:
+	var target_yaw := rotation.y
+	var steer_target := 0.0
+	if not direction.is_zero_approx():
+		var heading := atan2(direction.x, direction.y)
+		steer_target = clampf(angle_difference(rotation.y, heading) * 2.2, -1.0, 1.0)
+		var turn_rate := 8.5 if ride_mode == RideMode.BICYCLE else 9.5
+		target_yaw = lerp_angle(rotation.y, heading, 1.0 - exp(-delta * turn_rate))
+	return Vector2(target_yaw, lerpf(ride_steer, steer_target, 1.0 - exp(-delta * 10.0)))
+
+
+func animate(direction: Vector2, speed: float, delta: float, resolve_ride_heading := true) -> void:
 	idle_time += delta
 	if ride_mode != RideMode.FOOT:
 		gait_speed = move_toward(gait_speed, speed, delta * 30.0)
-		var steer_target := 0.0
-		if speed > 0.07:
-			var heading := atan2(direction.x, direction.y)
-			var delta_yaw := angle_difference(rotation.y, heading)
-			steer_target = clampf(delta_yaw * 2.2, -1.0, 1.0)
-			var turn_rate := 8.5 if ride_mode == RideMode.BICYCLE else 9.5
-			rotation.y = lerp_angle(rotation.y, heading, 1.0 - exp(-delta * turn_rate))
-		ride_steer = lerpf(ride_steer, steer_target, 1.0 - exp(-delta * 10.0))
+		if resolve_ride_heading:
+			var control := ride_controls(direction if speed > 0.07 else Vector2.ZERO, delta)
+			rotation.y = control.x
+			ride_steer = control.y
 		_pose_riding(gait_speed, delta)
 		return
 	gait_speed = move_toward(gait_speed, speed, delta * 25.0)
@@ -239,29 +246,17 @@ func _pose_riding(speed: float, delta: float) -> void:
 	vehicles.step_vehicle(int(ride_mode), speed, ride_steer, delta)
 	ride_move_blend = move_toward(ride_move_blend, 1.0 if speed > 0.25 else 0.0, delta * 6.5)
 	var lean := vehicles.lean_angle
-	var road_bob := sin(vehicles.wheel_angle * 2.0) * 0.008 * ride_move_blend
-	var pedal_sway := sin(vehicles.crank_angle) * 0.022 * ride_move_blend if is_bike else 0.0
-
-	# Seated pelvis planted solidly on saddle (slightly shifted down/right when stopped with right foot on ground)
-	var seat_y := (lerpf(0.855, 0.895, ride_move_blend) if is_bike else lerpf(0.775, 0.795, ride_move_blend)) + road_bob
-	var seat_z := -0.26 if is_bike else -0.32
-	var seat_x := lerpf(-0.045, 0.0, ride_move_blend) + pedal_sway * 0.35
-	body.position = Basis(Vector3.BACK, lean) * Vector3(seat_x, seat_y, seat_z)
-	body.rotation = Vector3(
-		0.08 if is_bike else 0.03,
-		vehicles.steer_angle * 0.14,
-		lean + pedal_sway - (1.0 - ride_move_blend) * 0.05
-	)
-	torso_euler = Vector3(
-		(0.27 + clampf(speed / 12.0, 0.0, 0.08)) if is_bike else (0.14 + clampf(speed / 16.0, 0.0, 0.05)),
-		vehicles.steer_angle * 0.16,
-		pedal_sway * 0.6
-	)
-	head.rotation = Vector3(
-		-(torso_euler.x * 0.82 + body.rotation.x * 0.65),
-		vehicles.steer_angle * 0.28,
-		-(body.rotation.z * 0.55)
-	)
+	var pedal_sway := sin(vehicles.crank_angle) * 0.016 * ride_move_blend if is_bike else 0.0
+	var key: Vector3 = BICYCLE_SEATED[0].lerp(BICYCLE_SEATED[1], ride_move_blend) if is_bike \
+		else EBIKE_SEATED[0].lerp(EBIKE_SEATED[1], ride_move_blend)
+	var modeled_seat := vehicles.get_seat(int(ride_mode))
+	var padding := -0.027 if is_bike else -0.018
+	body.position = modeled_seat + Vector3(pedal_sway * 0.34 - (1.0 - ride_move_blend) * 0.023,
+		padding, 0.033 if is_bike else 0.046)
+	body.rotation = Vector3(key.x, vehicles.steer_angle * 0.087, lean + pedal_sway - key.z)
+	torso_euler = Vector3(key.y, vehicles.steer_angle * 0.11, pedal_sway * 0.38)
+	head.rotation = Vector3(-(torso_euler.x * 0.67 + body.rotation.x * 0.58),
+		vehicles.steer_angle * 0.24, -(body.rotation.z * 0.50))
 	if backpack_root != null and avatar != null:
 		backpack_root.rotation = torso_euler * 0.62
 		backpack_root.position = Vector3(0, 0.035, -0.018 + clampf(torso_euler.x, 0.0, 0.35) * 0.16)
@@ -275,31 +270,31 @@ func _pose_riding(speed: float, delta: float) -> void:
 		var foot_pitch := 0.08
 		if is_bike:
 			var pedal_pt := vehicles.get_pedal_world_local(i)
-			var on_pedal := pedal_pt + Vector3(0.0, ANKLE_HEIGHT + 0.012, -0.035)
+			var on_pedal := pedal_pt + Vector3(0.0, ANKLE_HEIGHT + 0.012, -0.066)
 			if i == 0:
-				var on_ground := Vector3(-0.24, ANKLE_HEIGHT, -0.14)
+				var on_ground := Vector3(-0.275, ANKLE_HEIGHT, -0.18)
 				ankle_target = on_ground.lerp(on_pedal, ride_move_blend)
 				foot_pitch = lerpf(0.0, 0.14 + cos(vehicles.crank_angle) * 0.12, ride_move_blend)
 			else:
 				ankle_target = on_pedal
 				foot_pitch = 0.14 + cos(vehicles.crank_angle + PI) * 0.12
 		else:
-			var deck_pt := Basis(Vector3.BACK, lean) * Vector3(side * 0.135, 0.445 + ANKLE_HEIGHT, 0.07)
+			var deck_pt := vehicles.get_deck(i) + Vector3(0, ANKLE_HEIGHT, -0.068)
 			if i == 0:
-				var on_ground := Vector3(-0.25, ANKLE_HEIGHT, -0.14)
+				var on_ground := Vector3(-0.273, ANKLE_HEIGHT, -0.167)
 				ankle_target = on_ground.lerp(deck_pt, ride_move_blend)
 			else:
 				ankle_target = deck_pt
 			foot_pitch = 0.06
-		_bend_leg(i, ankle_target - hips[i].position, foot_pitch, side * 0.06)
+		_bend_leg(i, ankle_target - hips[i].position, foot_pitch, side * (0.17 if is_bike else 0.28))
 		_aim_arm_to_grip(i, side, grips[i])
 		if i < trouser_skins.size():
 			trouser_skins[i].set_bone_pose_rotation(1, knees[i].quaternion)
 		if i < sleeve_skins.size():
 			sleeve_skins[i].set_bone_pose_rotation(1, elbows[i].quaternion)
 	if avatar != null:
-		avatar.follow(body, head, feet, elbows, ANKLE_HEIGHT, FOREARM, false,
-			Avatar.Hands.UPRIGHT_GRIP, 0.0, 0.92, torso_euler)
+		avatar.follow(body, head, feet, elbows, ANKLE_HEIGHT, FOREARM, true,
+			Avatar.Hands.UPRIGHT_GRIP, 0.0, 0.82, torso_euler, grips, vehicles.get_grip_axes(int(ride_mode)))
 
 
 func _aim_arm_to_grip(i: int, side: float, grip_in_actor: Vector3) -> void:
@@ -310,7 +305,8 @@ func _aim_arm_to_grip(i: int, side: float, grip_in_actor: Vector3) -> void:
 	var clamped_dist := clampf(dist, 0.14, max_reach)
 	var dir := to_grip / maxf(dist, 0.0001)
 	# Pole vector bends elbow naturally downward, outward, and slightly backward
-	var pole := (body.basis * Vector3(side * 0.46, -0.82, -0.34)).normalized()
+	var elbow_open := lerpf(0.30, 0.22, ride_move_blend)
+	var pole := (Basis.from_euler(torso_euler) * body.basis * Vector3(side * elbow_open, -0.93, -0.09)).normalized()
 	var bend_dir := (pole - dir * pole.dot(dir)).normalized()
 	var cos_a := clampf((UPPER_ARM * UPPER_ARM + clamped_dist * clamped_dist - FOREARM * FOREARM)
 		/ (2.0 * UPPER_ARM * clamped_dist), -0.99, 0.99)

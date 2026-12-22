@@ -21,6 +21,30 @@ static func _add_quad_cw(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d:
 	_add_cw(st, a, c, d, uva, uvc, uvd)
 
 
+static func steel_pipe_mesh() -> ArrayMesh:
+	if _cache.has("steel_pipe"):
+		return _cache["steel_pipe"] as ArrayMesh
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	var half_length := Vector3.UP * 0.5
+	for side in range(16):
+		var a := TAU * float(side) / 16.0
+		var b := TAU * float(side + 1) / 16.0
+		var a_outer := Vector3(cos(a), 0.0, sin(a)) * 0.5
+		var b_outer := Vector3(cos(b), 0.0, sin(b)) * 0.5
+		var a_inner := a_outer * 0.79
+		var b_inner := b_outer * 0.79
+		_add_quad_cw(st, a_outer - half_length, b_outer - half_length, b_outer + half_length, a_outer + half_length)
+		_add_quad_cw(st, a_inner - half_length, a_inner + half_length, b_inner + half_length, b_inner - half_length)
+		_add_quad_cw(st, a_outer + half_length, b_outer + half_length, b_inner + half_length, a_inner + half_length)
+		_add_quad_cw(st, b_outer - half_length, a_outer - half_length, a_inner - half_length, b_inner - half_length)
+	st.generate_normals()
+	var mesh := st.commit()
+	_cache["steel_pipe"] = mesh
+	return mesh
+
+
 static func _loft_profile_x(stations: Array, sides: int = 24, power: float = 0.62) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -276,6 +300,42 @@ static func botanical_frond_crown_mesh(seed_val: int = 7731) -> ArrayMesh:
 	var mesh := st.commit()
 	_cache[key] = mesh
 	return mesh
+
+
+static func tied_sack() -> ArrayMesh:
+	if _cache.has("tied_sack"):
+		return _cache.tied_sack
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Bunched film pulling up from a flattened base. The last three rings
+	# form a tied-off mouth with an uneven flared cut edge.
+	var profile := [Vector2(.03,-.45),Vector2(.36,-.45),Vector2(.46,-.34),
+		Vector2(.485,-.19),Vector2(.46,.025),Vector2(.39,.19),Vector2(.27,.316),
+		Vector2(.14,.405),Vector2(.051,.474),Vector2(.076,.50),Vector2(.054,.56),
+		Vector2(.128,.625),Vector2(.173,.68)]
+	var sides := 40
+	for row in profile.size():
+		var radius: float = profile[row].x
+		var y: float = profile[row].y
+		for j in sides:
+			var a := TAU*j/sides
+			var t := a+.42*y+.14*sin(a*4.+y*6.)
+			var fullness := .096*sin(3.*a+y*4.)+.071*cos(5.*a-y*4.)
+			var fold := .36*sin(12.*t)+.69*sin(7.*t)
+			var gather := .05+smoothstep(.07,.5,y)*.29
+			var r := radius*(1.+fullness+fold*gather)
+			var flare := .093*sin(2.*t) if row>10 else 0.
+			var h := y+flare+(.019*sin(5.*t+y*3.) if row>1 else 0.)
+			st.add_vertex(Vector3(r*cos(a)+.11*y,h,r*sin(a)-.093*y))
+			if row>0:
+				var low := (row-1)*sides
+				var left := low+j
+				var right := low+(j+1)%sides
+				for idx in [left,right,right+sides,left,right+sides,left+sides]:
+					st.add_index(idx)
+	st.generate_normals()
+	_cache.tied_sack = st.commit()
+	return _cache.tied_sack
 
 
 static func shrub_cluster_mesh(seed_val: int = 3319) -> ArrayMesh:
@@ -1426,23 +1486,15 @@ static func hotpot_lantern_body_mesh() -> ArrayMesh:
 	if _cache.has("hotpot_lantern_body"):
 		return _cache["hotpot_lantern_body"] as ArrayMesh
 	# Ribbed traditional Chinese silk lantern envelope (y = -0.20 .. +0.20)
-	var profile: Array[Vector2] = [
-		Vector2(0.088, -0.200),
-		Vector2(0.145, -0.165),
-		Vector2(0.184, -0.115),
-		Vector2(0.172, -0.075),
-		Vector2(0.198, -0.035),
-		Vector2(0.184, 0.000),
-		Vector2(0.198, 0.035),
-		Vector2(0.172, 0.075),
-		Vector2(0.184, 0.115),
-		Vector2(0.145, 0.165),
-		Vector2(0.088, 0.200),
-	]
+	var profile: Array[Vector2] = []
+	for row in 41:
+		var y := (row-20)*.01
+		var r := .201*sqrt(1.-pow(y/.225,2.))
+		profile.append(Vector2(r+(.0037 if row%2 else -.0037),y))
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_smooth_group(0)
-	_append_revolved_profile(st, profile, 18, false, false)
+	_append_revolved_profile(st, profile, 28, false, false)
 	st.index()
 	st.generate_normals()
 	var mesh := st.commit()
@@ -1668,3 +1720,42 @@ static func hotpot_broth_half_mesh(is_left_side: bool = true) -> ArrayMesh:
 	_cache[key] = mesh
 	return mesh
 	return mesh
+
+
+static func starlight_pavers(size: Vector2, pitch: Vector2, staggered: bool = false) -> ArrayMesh:
+	var cache_key := "starlight_pavers_%s_%s_%s" % [size, pitch, staggered]
+	if _cache.has(cache_key):
+		return _cache[cache_key] as ArrayMesh
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	for row in range(ceili(size.y / pitch.y)):
+		var z := row * pitch.y
+		var start := -pitch.x * 0.5 if staggered and (row % 2) else 0.0
+		for column in range(ceili((size.x - start) / pitch.x)):
+			var x := start + column * pitch.x
+			var a := Vector2(maxf(0.0, x), z) + Vector2.ONE * 0.012
+			var b := Vector2(minf(size.x, x + pitch.x), minf(size.y, z + pitch.y)) - Vector2.ONE * 0.012
+			if b.x - a.x < 0.025 or b.y - a.y < 0.025:
+				continue
+			var trim := Vector2.ONE * 0.009
+			var rim := [Vector2(a.x, a.y), Vector2(b.x, a.y), Vector2(b.x, b.y), Vector2(a.x, b.y)]
+			var top := [a + trim, Vector2(b.x - trim.x, a.y + trim.y), b - trim,
+				Vector2(a.x + trim.x, b.y - trim.y)]
+			var tone := 0.84 + 0.16 * fposmod(sin(row * 55.13 + column * 26.17) * 134.51, 1.0)
+			st.set_color(Color(tone, tone, tone, 1))
+			_add_quad_cw(st, _paver_vertex(top[0], 0.026), _paver_vertex(top[1], 0.026),
+				_paver_vertex(top[2], 0.026), _paver_vertex(top[3], 0.026), top[0], top[1], top[2], top[3])
+			for k in range(4):
+				var n := (k + 1) % 4
+				_add_quad_cw(st, _paver_vertex(top[n], 0.026), _paver_vertex(top[k], 0.026),
+					_paver_vertex(rim[k], 0.012), _paver_vertex(rim[n], 0.012))
+	st.generate_normals()
+	st.generate_tangents()
+	var mesh := st.commit()
+	_cache[cache_key] = mesh
+	return mesh
+
+
+static func _paver_vertex(at: Vector2, y: float) -> Vector3:
+	return Vector3(at.x, y, at.y)

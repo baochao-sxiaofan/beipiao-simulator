@@ -2,7 +2,10 @@ extends "res://street/street_actor.gd"
 
 const Typeface = preload("res://scripts/typeface.gd")
 
-enum Role { PEDESTRIAN, TEA_CLERK, PROMOTER, BOUTIQUE_CLERK, REALTY_AGENT, FLORIST, VENDOR, GRILL_COOK, PHONE, DINER, CHESS, STREET_WOMAN, ROOM_WOMAN, NOODLE_OWNER, QIAO_YA }
+enum Role { PEDESTRIAN, TEA_CLERK, PROMOTER, BOUTIQUE_CLERK, REALTY_AGENT, FLORIST, VENDOR, GRILL_COOK, PHONE, DINER, CHESS, STREET_WOMAN, ROOM_WOMAN, NOODLE_OWNER, QIAO_YA, WELDER, JOB_SEEKER, GUARD, FRUIT_SELLER, PATIO_GUEST }
+
+const Layout = preload("res://street/street_layout.gd")
+const WELD_ROD_TIP := Vector3(0.0, -0.14, 0.18)
 
 var role := Role.PEDESTRIAN
 var outfit := "#737e78"
@@ -15,9 +18,38 @@ var carries_bag := false
 var prop: Node3D
 var eyewear_anchor: Node3D
 var skirt: MeshInstance3D
+var weld_arc: Node3D
+var weld_flash: MeshInstance3D
+var weld_light: OmniLight3D
+var weld_sparks: CPUParticles3D
+var _render_culled := false
+var talking := false
+var attention := 0.0
+var glance_target := 0.0
+var glance := 0.0
+var tempo := 1.0
+
+
+func look_toward(player: Vector2, delta: float) -> void:
+	var ray := player - Vector2(position.x,position.z)
+	var yaw := angle_difference(rotation.y, atan2(ray.x,ray.y))
+	var interested := talking or (ray.length_squared() < 10.0 and absf(yaw) < 1.15)
+	glance_target = clampf(yaw,-.52,.52) if interested else 0.0
+	glance = lerpf(glance,glance_target,1.0-exp(-delta*6.0))
+	attention = move_toward(attention,1.0 if talking else 0.0,delta*3.6)
+
+
+func set_render_culled(culled: bool) -> void:
+	if _render_culled == culled:
+		return
+	_render_culled = culled
+	for child in get_children():
+		if child is Node3D:
+			(child as Node3D).visible = not culled
 
 
 func _ready() -> void:
+	tempo = .91 + float(posmod(hash(name), 21)) * .009
 	wears_backpack = false
 	short_sleeves = role in [Role.TEA_CLERK, Role.PROMOTER]
 	rolled_sleeves = rolled_sleeves and role == Role.PEDESTRIAN and not short_sleeves
@@ -33,7 +65,7 @@ func _ready() -> void:
 		shoe_length_scale = 0.92
 	super._ready()
 	var custom_avatar := avatar != null and avatar_model in [Avatar.Model.QIAO_YA, Avatar.Model.YANG_ZIWEN]
-	if not custom_avatar and role in [Role.TEA_CLERK, Role.PROMOTER, Role.FLORIST, Role.VENDOR, Role.GRILL_COOK, Role.NOODLE_OWNER]:
+	if not custom_avatar and role in [Role.TEA_CLERK, Role.PROMOTER, Role.FLORIST, Role.VENDOR, Role.GRILL_COOK, Role.NOODLE_OWNER, Role.FRUIT_SELLER]:
 		_build_apron()
 	if role == Role.PROMOTER:
 		_build_cap()
@@ -52,6 +84,26 @@ func _ready() -> void:
 			prop = _joint(body, "FloristShears", Vector3.ZERO)
 			_box(prop, Vector3(0, 0.035, 0.055), Vector3(0.016, 0.012, 0.12), "steel")
 			_box(prop, Vector3(0, 0.015, -0.025), Vector3(0.032, 0.022, 0.065), "apron")
+		Role.NOODLE_OWNER:
+			if name == &"NoodleOwner" or name == &"RiceBowlOwner" or name == &"WenmingBarista":
+				prop = _joint(body,"ServingBowl",Vector3.ZERO)
+				_shell(prop,"GlazedCeramic",[Vector4(-.045,.049,.049,0),Vector4(-.036,.06,.06,0),
+					Vector4(.025,.096,.096,0),Vector4(.038,.097,.097,0)],"paper")
+				_shell(prop,"Rim",[Vector4(.029,.098,.098,0),Vector4(.036,.098,.098,0)],"hardware")
+		Role.PATIO_GUEST:
+			prop = _joint(body,"PaperCup",Vector3.ZERO)
+			_shell(prop,"Cup",[Vector4(-.053,.031,.031,0),Vector4(.056,.042,.042,0)],"paper")
+			_shell(prop,"Sleeve",[Vector4(-.033,.035,.035,0),Vector4(.028,.041,.041,0)],"bag_edge")
+			_shell(prop,"Lid",[Vector4(.053,.044,.044,0),Vector4(.067,.043,.043,0)],"hardware")
+		Role.DINER:
+			prop = _joint(body,"Chopsticks",Vector3.ZERO)
+			for side in [-1.0,1.0]:
+				_trim(prop,Vector3(side*.009,.046,-.056),Vector3(side*.003,-.084,.107),.005,"bag_edge")
+		Role.JOB_SEEKER:
+			prop = _joint(body,"JobSlip",Vector3.ZERO)
+			_box(prop,Vector3.ZERO,Vector3(.162,.207,.005),"paper")
+			for i in 4:
+				_box(prop,Vector3(-.01,.072-i*.025,-.003),Vector3(.105,.006,.001),"bag_edge")
 		Role.VENDOR, Role.GRILL_COOK:
 			_build_tongs()
 		Role.PHONE:
@@ -60,8 +112,15 @@ func _ready() -> void:
 			_box(prop, Vector3(0, 0.005, -0.009), Vector3(0.063, 0.109, 0.004), "hardware")
 		Role.QIAO_YA:
 			_build_qiao_ya_phone()
+		Role.WELDER:
+			_build_welding_gear()
 	if carries_bag:
 		_build_shoulder_bag()
+	# Keep only ShadowProxy casting the character shadow; disable shadows on tiny hand props/accessories.
+	for item in find_children("*", "MeshInstance3D", true, false):
+		var mi := item as MeshInstance3D
+		if mi.name != "ShadowProxy" and mi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _palette() -> Dictionary:
@@ -256,6 +315,8 @@ func _build_reading_glasses() -> void:
 
 
 func _sync_avatar(hands: Avatar.Hands = Avatar.Hands.RELAXED, use_arm_angles: bool = true) -> void:
+	if role == Role.PEDESTRIAN and use_arm_angles:
+		head.rotation.y += glance * .65
 	super._sync_avatar(hands, use_arm_angles)
 	if eyewear_anchor != null:
 		eyewear_anchor.position = avatar.head_attachment() if avatar != null else body.transform * head.position
@@ -346,15 +407,104 @@ func _build_qiao_ya_phone() -> void:
 	prop.add_child(screen)
 
 
+func _build_welding_gear() -> void:
+	eyewear_anchor = _joint(self, "WeldingHelmet", Vector3.ZERO)
+	_volume(eyewear_anchor, Vector3(0.0, 0.103, 0.012), Vector3(0.202, 0.194, 0.204), "hair_light")
+	var mask := _box(eyewear_anchor, Vector3(0.0, 0.014, 0.105), Vector3(0.195, 0.206, 0.075), "hair")
+	mask.rotation.x = -0.17
+	_box(eyewear_anchor, Vector3(0.0, 0.054, 0.148), Vector3(0.127, 0.067, 0.018), "hardware")
+	_box(eyewear_anchor, Vector3(0.0, 0.053, 0.159), Vector3(0.108, 0.050, 0.009), "bag_edge")
+	for side: float in [-1.0, 1.0]:
+		_box(eyewear_anchor, Vector3(side * 0.097, 0.035, 0.034), Vector3(0.025, 0.092, 0.110), "hair")
+
+	prop = _joint(body, "ElectrodeHolder", Vector3.ZERO)
+	_trim(prop, Vector3(0.0, -0.026, -0.092), Vector3(0.0, 0.009, 0.066), 0.040, "bag_edge")
+	_box(prop, Vector3(0.0, 0.005, 0.057), Vector3(0.044, 0.050, 0.045), "hardware")
+	_trim(prop, Vector3(0.0, 0.004, 0.064), WELD_ROD_TIP, 0.010, "steel")
+
+	weld_arc = _joint(self, "WeldArc", Vector3.ZERO)
+	var arc_material := StandardMaterial3D.new()
+	arc_material.albedo_color = Color("#c1edff")
+	arc_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var core := SphereMesh.new()
+	core.radius = 0.023
+	core.height = 0.046
+	core.material = arc_material
+	weld_flash = MeshInstance3D.new()
+	weld_flash.mesh = core
+	weld_flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	weld_arc.add_child(weld_flash)
+	weld_light = OmniLight3D.new()
+	weld_light.light_color = Color("#a1d8ff")
+	weld_light.omni_range = 1.55
+	weld_light.omni_attenuation = 1.65
+	weld_arc.add_child(weld_light)
+
+	var spark_material := StandardMaterial3D.new()
+	spark_material.albedo_color = Color("#ffd392")
+	spark_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var spark := BoxMesh.new()
+	spark.size = Vector3(0.009, 0.043, 0.009)
+	spark.material = spark_material
+	weld_sparks = CPUParticles3D.new()
+	weld_sparks.name = "WeldSparks"
+	weld_sparks.amount = 28
+	weld_sparks.lifetime = 0.29
+	weld_sparks.direction = Vector3(0.06, 1.0, 0.10)
+	weld_sparks.spread = 62.0
+	weld_sparks.gravity = Vector3(0.0, -10.0, 0.0)
+	weld_sparks.initial_velocity_min = 1.5
+	weld_sparks.initial_velocity_max = 3.3
+	weld_sparks.particle_flag_align_y = true
+	weld_sparks.mesh = spark
+	weld_sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	weld_sparks.emitting = false
+	weld_arc.add_child(weld_sparks)
+
+
+func _welding_pose(time: float) -> void:
+	var cycle := fposmod(time, 4.8)
+	var contact := smoothstep(0.55, 0.83, cycle) * (1.0 - smoothstep(2.88, 3.18, cycle))
+	var travel := lerpf(-0.085, 0.08, smoothstep(0.83, 2.88, cycle))
+	var tip := Vector3(travel, Layout.VILLAGE_WELD_SEAM_Y - position.y, Layout.VILLAGE_WELD_REACH)
+	body.position = Vector3(-0.014, 0.366 - contact * 0.019, -0.105 + contact * 0.025)
+	body.rotation = Vector3(0.55 + contact * 0.10, -0.04, 0.035)
+	torso_euler = Vector3(0.10, -0.035, 0.0)
+	head.rotation = Vector3(0.29 + contact * 0.08, travel * 0.52, -0.035)
+	for i in range(2):
+		var side := float(i * 2 - 1)
+		hips[i].position = body.position + Vector3(side * 0.095, 0.0, 0.0)
+		var ankle := Vector3(side * 0.164, ANKLE_HEIGHT, 0.115 + side * 0.035)
+		_bend_leg(i, ankle - hips[i].position, 0.0, side * 0.30)
+		if i < trouser_skins.size():
+			trouser_skins[i].set_bone_pose_rotation(1, knees[i].quaternion)
+	var tool_basis := Basis.from_euler(Vector3(0.72 - 0.17 * (1.0 - contact), -0.32, 0.02))
+	var rod_at := tip + Vector3.UP * (1.0 - contact) * 0.08
+	prop.transform = body.transform.affine_inverse() * Transform3D(tool_basis, rod_at - tool_basis * WELD_ROD_TIP)
+	var brace := tip + Vector3(-0.19, 0.21 + contact * 0.022, -0.22)
+	_reach(0, body.transform.affine_inverse() * brace)
+	_reach(1, prop.transform * Vector3(0.024, -0.008, -0.052))
+	var arc_strength := contact * (0.88 + 0.12 * sin(time * 24.0))
+	weld_arc.position = tip + Vector3.UP * 0.020
+	weld_flash.visible = arc_strength > 0.15
+	weld_flash.scale = Vector3.ONE * arc_strength
+	weld_light.light_energy = arc_strength * 1.72
+	weld_sparks.emitting = contact > 0.80
+
+
 func work(time: float) -> void:
+	time *= tempo
 	var idle_breath := sin(time * 1.85)
+	var shift_weight := sin(time*.71)*.65 + sin(time*.31)*.35
+	body.rotation = Vector3(0,.022*shift_weight,-.014*shift_weight)
+	head.rotation = Vector3(.024,0,0)
 	body.position.y = HIP_HEIGHT - 0.005 + idle_breath * 0.003
 	torso_euler = Vector3(0.016 + idle_breath * 0.015, sin(time * 0.55) * 0.025, 0.0)
 	match role:
 		Role.TEA_CLERK:
 			var cycle := fposmod(time, 4.3)
 			var shaking := smoothstep(0.03, 0.27, cycle) * (1.0 - smoothstep(2.75, 3.15, cycle))
-			var swing := sin(time * 21.0) * shaking
+			var swing := sin(time * 18.0) * shaking * (1.0-attention)
 			prop.position = Vector3(0.033 + swing * 0.082, 0.183 + shaking * 0.087 + swing * 0.049, 0.326)
 			prop.rotation = Vector3(-0.26, 0.0, -0.35 - swing * 0.35)
 			_reach(0, prop.position + Vector3(-0.097, -0.023, -0.029))
@@ -368,12 +518,45 @@ func work(time: float) -> void:
 			_reach(1, Vector3(0.29 + 0.064 * offer, 0.037 + 0.198 * offer, 0.16 + 0.237 * offer))
 			head.rotation.y = 0.13 * sin(time * 1.12) + 0.18 * offer
 		Role.BOUTIQUE_CLERK, Role.REALTY_AGENT:
-			body.rotation.z = 0.025 + sin(time * 1.44) * 0.013
-			head.rotation.y = sin(time * 0.77) * 0.28
-			_reach(0, Vector3(-0.15, 0.041, 0.21))
-			_reach(1, Vector3(0.117, 0.018 + sin(time * 1.44) * 0.01, 0.209))
+			var glance_phase := fposmod(time, 7.5)
+			var glance := smoothstep(2.4, 3.5, glance_phase) * (1.0 - smoothstep(4.6, 5.7, glance_phase))
+			body.rotation.z = 0.016 + sin(time * 0.62) * 0.007
+			head.rotation = Vector3(-0.02, 0.22 * glance - 0.05, -0.02)
+			var gesture := maxf(attention,glance)
+			_reach(0,Vector3(-.17,.018,.113))
+			_reach(1,Vector3(.152+.15*gesture,.022+.23*gesture,.121+.21*gesture))
 		Role.NOODLE_OWNER:
-			head.rotation.y = sin(time * 0.63) * 0.19
+			var cycle := fposmod(time,6.4)
+			var serve := smoothstep(.3,1.65,cycle)*(1.0-smoothstep(2.8,4.25,cycle))
+			body.rotation.x = .025 + serve*.068
+			head.rotation = Vector3(.19*(1.0-serve),sin(time*.65)*.19,0)
+			if prop != null:
+				prop.position = Vector3(.074*shift_weight,.205+.065*serve,.282+.193*serve)
+				prop.rotation.x = -body.rotation.x
+				for i in 2:
+					_reach(i,prop.position+Vector3((2*i-1)*.102,-.034,-.039))
+			else:
+				_reach(0,Vector3(-.16,.04,.19))
+				_reach(1,Vector3(.18+serve*.12,.06+serve*.22,.15+serve*.20))
+		Role.FRUIT_SELLER:
+			var reach := .5+.5*sin(time*1.61)
+			body.rotation.x = .056 + reach*.16
+			body.rotation.y = .25 * shift_weight
+			head.rotation = Vector3(.27*reach, .21*shift_weight, .02)
+			_reach(0,Vector3(-.23,.05,.21))
+			_reach(1,Vector3(.17+.16*shift_weight,.16-.14*reach,.26+.25*reach))
+		Role.JOB_SEEKER:
+			var read := .5+.5*sin(time*.94)
+			head.rotation = Vector3(.32*read-.09,(1.0-read)*shift_weight*.48,0)
+			prop.position = Vector3(.05*shift_weight,.16+.14*read,.31)
+			prop.rotation = Vector3(.42-.22*read,.08*shift_weight,-.10)
+			for i in 2:
+				_reach(i,prop.position+Vector3((2*i-1)*.085,-.038,-.025))
+		Role.GUARD:
+			body.rotation.y = .16*shift_weight
+			head.rotation.y = .41*sin(.64*time)
+			_reach(0,Vector3(-.09,.04,-.216))
+			_reach(1,Vector3(.05,.075,-.227))
 		Role.FLORIST:
 			# Gently leaning toward the tiered flowers, trimming stems & adjusting bouquets
 			var tend := sin(time * 1.65)
@@ -393,6 +576,24 @@ func work(time: float) -> void:
 			_reach(1, prop.position + Vector3(0.039, -0.016 + tap, -0.033))
 		Role.DINER:
 			_dining_pose(time)
+			var cycle := fposmod(time,5.7)
+			var bite := smoothstep(.8,1.73,cycle)*(1.0-smoothstep(2.25,3.25,cycle))
+			head.rotation.x += .105*bite
+			prop.position = Vector3(.15,.196,.346).lerp(Vector3(.056,.494,.123),bite)
+			prop.rotation.x = -.15 + bite*2.45
+			_reach(1,prop.position)
+		Role.PATIO_GUEST:
+			_dining_pose(time)
+			var cycle := fposmod(time,8.2)
+			var sip := smoothstep(.7,2.1,cycle)*(1.0-smoothstep(2.8,4.1,cycle))
+			var chat := smoothstep(4.6,5.8,cycle)*(1.0-smoothstep(6.4,7.7,cycle))
+			var side := -1.0 if name.ends_with("B") else 1.0
+			body.rotation.x = .08 + .09*chat
+			head.rotation = Vector3(.14-.23*sip,side*(.23+.39*chat)*(1.0-sip),.028*shift_weight)
+			prop.position = Vector3(.134,.283,.293).lerp(Vector3(.043,.547,.157),sip)
+			prop.rotation.x = .42*sip-body.rotation.x
+			_reach(1,prop.position+Vector3(.026,0,-.022))
+			_reach(0,Vector3(-.187-.084*chat,.211+.129*chat,.219+.102*chat))
 		Role.CHESS:
 			_dining_pose(time)
 			var consider := smoothstep(0.7, 1.8, fposmod(time, 4.9)) * (1.0 - smoothstep(2.10, 2.6, fposmod(time, 4.9)))
@@ -408,6 +609,8 @@ func work(time: float) -> void:
 			prop.rotation = Vector3(0.18 + flip * 0.12, -0.11, flip * 0.19)
 			_reach(0, Vector3(-0.189, 0.18, 0.23))
 			_reach(1, prop.position + Vector3(0.014, -0.017, -0.032))
+		Role.WELDER:
+			_welding_pose(time)
 		Role.VENDOR:
 			var turn := sin(time * 2.05)
 			body.rotation.x = 0.16 + turn * 0.042
@@ -484,13 +687,20 @@ func work(time: float) -> void:
 			if avatar == null:
 				prop.position = left_wrist + Vector3(-0.02, 0.05, 0.01)
 				prop.rotation = Vector3(-0.34, -0.25, 0.10)
+	if role != Role.WELDER:
+		# Gaze leads the chest. Work gestures keep their wrist targets and slow
+		# down when a customer is talking, without resetting the gait clock.
+		head.rotation.y = lerpf(head.rotation.y,glance,attention) + glance*(1.0-attention)*.46
+		head.rotation.x = lerpf(head.rotation.x,.035+.048*sin(time*4.5),attention)
+		torso_euler.y += glance*.19
+		torso_euler.z += .012*shift_weight
 	var wrists := Avatar.Hands.RELAXED
 	match role:
-		Role.TEA_CLERK, Role.PROMOTER, Role.PHONE:
+		Role.TEA_CLERK, Role.PROMOTER, Role.PHONE, Role.JOB_SEEKER, Role.PATIO_GUEST:
 			wrists = Avatar.Hands.UPRIGHT_GRIP
 		Role.QIAO_YA:
 			wrists = Avatar.Hands.PHONE_LEFT
-		Role.DINER, Role.CHESS, Role.VENDOR, Role.GRILL_COOK, Role.FLORIST:
+		Role.DINER, Role.CHESS, Role.VENDOR, Role.GRILL_COOK, Role.FLORIST, Role.WELDER:
 			wrists = Avatar.Hands.OVER_TABLE
 	_sync_avatar(wrists, false)
 

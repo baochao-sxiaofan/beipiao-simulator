@@ -3,7 +3,11 @@
 *.translation
 
 # Development review screenshots (not needed for game runtime)
-review/
+review/*
+!review/map-expansion/
+review/map-expansion/*
+!review/map-expansion/capture_map.gd
+!review/map-expansion/capture_orientation.gd
 
 # macOS & OS clutter
 .DS_Store
@@ -15,3 +19,7 @@ builds/
 export/
 *.log
 *.tmp
+
+# Python bytecode
+__pycache__/
+*.pyc
