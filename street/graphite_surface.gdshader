@@ -39,6 +39,7 @@ uniform vec4 skirt_cut_plane = vec4(0.0);
 uniform float shadow_hatching : hint_range(0.0, 1.0) = 0.0;
 uniform float cutaway : hint_range(0.0, 1.0) = 0.0;
 uniform float cutaway_floor_height = 2.05;
+uniform float hide_skin = 0.0;
 varying vec3 world_at;
 varying vec3 world_normal;
 varying vec3 surface_at;
@@ -147,6 +148,9 @@ void fragment() {
 		float clothing_y = world_at.y - MODEL_MATRIX[3].y;
 		float skin = smoothstep(0.055, 0.145, base.r - base.b) *
 			smoothstep(0.085, 0.32, gray);
+		if (hide_skin > 0.5 && skin > 0.35) {
+			discard;
+		}
 		float clothing = (1.0 - skin) * (1.0 - smoothstep(1.32, 1.45, clothing_y));
 		vec3 dye = mix(avatar_trousers.rgb, avatar_shirt.rgb, smoothstep(0.87, 1.07, clothing_y));
 		color *= mix(vec3(1.0), dye * 0.73 + vec3(0.76), clothing * 0.70);

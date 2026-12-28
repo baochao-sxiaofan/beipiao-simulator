@@ -6,10 +6,10 @@ enum Section { CHATS, JOBS, STUDY, RENT, CONTACTS, NEW }
 const MAX_MESSAGES := 48
 const MAX_LEVEL := 3
 const JOBS := [
-	{"title":"外卖打包","place":"老街水饺","minutes":90,"pay":48,"cost":12,"skill":-1,"level":0},
-	{"title":"快递分拣","place":"菜鸟驿站","minutes":120,"pay":72,"cost":19,"skill":-1,"level":0},
-	{"title":"后厨帮工","place":"安徽牛肉板面","minutes":120,"pay":102,"cost":16,"skill":0,"level":1},
-	{"title":"同城配送","place":"兴华物流","minutes":150,"pay":148,"cost":18,"skill":1,"level":2},
+	{"physical":true,"title":"外卖打包","place":"老街水饺","minutes":90,"pay":48,"cost":12,"skill":-1,"level":0},
+	{"physical":true,"title":"快递分拣","place":"菜鸟驿站","minutes":120,"pay":72,"cost":19,"skill":-1,"level":0},
+	{"physical":true,"title":"后厨帮工","place":"安徽牛肉板面","minutes":120,"pay":102,"cost":16,"skill":0,"level":1},
+	{"physical":true,"title":"同城配送","place":"兴华物流","minutes":150,"pay":148,"cost":18,"skill":1,"level":2},
 	{"title":"维护点单系统","place":"照野咖啡","minutes":120,"pay":185,"cost":10,"skill":2,"level":3},
 ]
 const COURSES := [
@@ -34,6 +34,10 @@ const PERSONAL := {
 	"VillageStreetWomanInn":["今天东巷挺热闹，楼下又有人下棋。","你先看看招工栏的分拣班，按次结钱。","最近那家小吃店生意不错，你去过吗？"],
 }
 const CHAT_BG := Color("#ededf0")
+const RIDER_CREAM := Color("#ffedc6")
+const RIDER_INK := Color("#412508")
+const Delivery = preload("delivery.gd")
+var delivery := Delivery.new()
 var store := Store.new()
 var rental := Rental.new()
 var tab := Section.CHATS
@@ -61,6 +65,7 @@ func _ready() -> void:
 
 func go_home() -> void:
 	super()
+	rider_tile.visible = delivery.unlocked
 	var invites := available_contacts().size()
 	we_badge.visible = invites>0
 	we_badge.text = str(invites)
@@ -70,6 +75,8 @@ func open_app(index: App) -> void:
 	match index:
 		App.WE: show_tab(Section.CHATS)
 		App.CITY: show_tab(Section.JOBS)
+		App.RIDER:
+			if delivery.unlocked: rider_orders()
 		App.PIN,App.TAO: store.open(index)
 		_: go_home()
 
@@ -216,7 +223,7 @@ func add_friend(key: String) -> bool:
 		var greeting := "我是%s，路过%s时记得来打个招呼。" % [People.PEOPLE[key].name,place]
 		match key:
 			"RealtyAgent": greeting = "我是安居房产的小赵。看中哪套房子，随时给我发消息。"
-			"RiverOrchard": greeting = "刚才忘了跟你说，下回到中桥来，尝尝我家新摘的梨。"
+			"RiverOrchard": greeting = "刚才忘了跟你说，下回晚上到商贸街夜市来，尝尝我家新摘的梨。"
 			"DumplingOwner": greeting = "忙完啦。下回来老街吃水饺，提前跟我说一声，给你留个位。"
 		_record(key,false,"加上啦！"+PERSONAL[key][0] if PERSONAL.has(key) else greeting)
 	return true
@@ -301,6 +308,10 @@ func _bubble_tail(tail: Control, panel: Control, mine: bool, tint: Color) -> voi
 
 
 func send_text(value: String) -> void:
+	if state.progress.hygiene<60:
+		message = "整洁不足，回住处洗漱后再聊天。"
+		show_tab(Section.CHATS)
+		return
 	var text := value.strip_edges().left(120)
 	if current.is_empty() or text.is_empty():
 		return
@@ -331,7 +342,7 @@ func _reply(key: String, text: String) -> String:
 		if key=="RealtyAgent":
 			if rental.active():
 				return "你那套%s租到第%d天。要续约的话，去85同城的租房页就行。" % [rental.ROOMS[rental.unit].name,rental.end_day]
-			return "东巷半地下室每月450元，兴华两室1100元。想进屋看看就上85同城，我把房源都挂上去了。"
+			return "东巷半地下室日租50元、月租600元，独卫单间日租100元、月租1500元，兴华两室1100元。想进屋看看就上85同城，我把房源都挂上去了。"
 		return "你去85同城看看吧，东巷租个单间还挺便宜的。"
 	if "早安" in text or "早上好" in text:
 		return "早啊！我今天还在%s，路过就来打个招呼。" % profile.place
@@ -380,26 +391,42 @@ func _level(i: int) -> int:
 	return state.get(COURSES[i].field)
 
 
+func qualified(job: Dictionary) -> bool:
+	return job.skill<0 or _level(job.skill)>=job.level or state.progress.MAJORS[job.skill] in state.progress.abilities
+
+
 func _job_blocker(job: Dictionary) -> String:
-	if job.skill >= 0 and _level(job.skill)<job.level:
+	if not qualified(job):
 		return "需要%s %d 级" % [COURSES[job.skill].name,job.level]
-	if state.current_hunger_display < 12+job.cost:
-		return "请先补充饱食"
+	if state.progress.sick(): return "请先就医"
 	return ""
 
 
+func jobs() -> Array:
+	return JOBS + state.progress.offers
+
 func _jobs(body: Control) -> void:
 	var heading := row(body)
-	label(heading,"同城兼职",22,INK,true).size_flags_horizontal = SIZE_EXPAND_FILL
+	label(heading,"同城兼职" if state.progress.offers.is_empty() else "校园招聘与兼职",22,INK,true).size_flags_horizontal = SIZE_EXPAND_FILL
 	glyph(heading,"pin",accent,18)
 	label(heading,"兴华县   ·   饱食 %d" % roundi(state.current_hunger_display),15,MUTED)
-	for i in JOBS.size():
-		var job: Dictionary = JOBS[i]
+	var courier := card(body,RIDER_CREAM,15,13,15,5)
+	var line := row(courier)
+	label(line,"外卖骑手",19,INK,true).size_flags_horizontal = SIZE_EXPAND_FILL
+	label(line,"10–30 元 / 单",18,ACCENTS[App.RIDER],true)
+	label(courier,"自备电瓶车   ·   最多同时接 3 单   ›",15,INK)
+	tap_area(courier.get_parent(),rider_orders.bind(true),"外卖骑手")
+	var available := jobs()
+	var order := range(JOBS.size(),available.size())
+	order.reverse()
+	order.append_array(range(JOBS.size()))
+	for i in order:
+		var job: Dictionary = available[i]
 		var panel := card(body,WHITE,15,9,15,4)
 		var title := row(panel)
 		label(title,job.title,19,INK,true).size_flags_horizontal = SIZE_EXPAND_FILL
 		label(title,"%d 元 / 班" % job.pay,19,accent,true)
-		label(panel,"%s    ·    %d 分钟    ·    饱食 −%d" % [job.place,job.minutes,job.cost],15,MUTED)
+		label(panel,"%s    ·    %d 分钟    ·    饱食 −%.1f" % [job.place,job.minutes,job.minutes/24.0],15,MUTED)
 		var tags := row(panel)
 		var reason := _job_blocker(job)
 		for value in ["日结",reason if reason else "可立即接班"]:
@@ -411,34 +438,48 @@ func _jobs(body: Control) -> void:
 
 
 func _job_offer(i: int) -> void:
-	var job: Dictionary = JOBS[i]
+	var job: Dictionary = jobs()[i]
 	page(App.CITY,"职位详情",show_tab.bind(Section.JOBS))
 	var info := card(list,WHITE,24,23,0,14)
 	label(info,job.title,24,INK,true)
 	label(info,"%d 元 / 班" % job.pay,22,accent,true)
 	label(info,job.place,17)
 	divider(info)
-	paragraph(info,"现在出工，工作 %d 分钟后自动结算工资。消耗 %d 点饱食，当前饱食 %d。" %
-		[job.minutes,job.cost,roundi(state.current_hunger_display)])
+	paragraph(info,"现在出工，工作 %d 分钟后自动结算工资。消耗 %.1f 点饱食，当前饱食 %d。" %
+		[job.minutes,job.minutes/24.0,roundi(state.current_hunger_display)])
+	if job.get("physical",false): paragraph(info,"体力工作会降低 30 点整洁，回住处睡觉可洗澡洗衣。")
 	var reason := _job_blocker(job)
 	action(info,"接班并完成工作" if not reason else reason,complete_job.bind(i)).disabled = not reason.is_empty()
-	if job.skill>=0 and _level(job.skill)<job.level:
+	if not qualified(job):
 		button(info,"去随身课堂学习",show_tab.bind(Section.STUDY),PAPER,accent)
 
 
 func complete_job(i: int) -> void:
-	var job: Dictionary = JOBS[i]
+	var job: Dictionary = jobs()[i]
 	if not _job_blocker(job).is_empty():
 		return
-	state.cash += job.pay
-	state.hunger_shifted.emit(-float(job.cost))
 	state.advance_minutes(job.minutes)
+	state.progress.work(state,job)
+	state.cash += job.pay
 	message = "%s已完成，工资 ¥%d 已到账。" % [job.title,job.pay]
 	state._add_note("第%d天 %s  %s  +¥%d" % [state.day,state.time_text(),job.title,job.pay])
 	show_tab(Section.JOBS)
 
 
+func _degree_page() -> void:
+	state.dismiss()
+	state.open_status(6)
+
+func _phone_study() -> void:
+	state.progress.learn(state,false)
+	show_tab(Section.STUDY)
+
 func _study(body: Control) -> void:
+	var p = state.progress
+	if p.degree < p.FEES.size():
+		if p.major>=0 and p.study<100:
+			action(body,"%s %d%% · 手机学习 60 分钟 +%d%%" % [p.MAJORS[p.major],p.study,p.gain(state,14)],_phone_study)
+		button(body,"升学 · 选择专业 / 考试",_degree_page,PAPER,accent)
 	label(body,"随身课堂",22,INK,true)
 	paragraph(body,"答对练习后扣学费并升级，解锁更多高薪工作。",MUTED,15)
 	for i in COURSES.size():
@@ -491,3 +532,51 @@ func answer(i: int, level: int, correct: bool) -> void:
 	message = "答对了！%s升至 %d 级。" % [c.name,level+1]
 	state._add_note("第%d天  学完「%s」，%s %d 级" % [state.day,c.lessons[level][0],c.name,level+1])
 	show_tab(Section.STUDY)
+
+func rider_orders(from_city := false) -> void:
+	var back := show_tab.bind(Section.JOBS) if from_city else Callable()
+	page(App.RIDER,"外卖骑手端" if delivery.unlocked else "外卖接单",back,Color("#fff7e9"))
+	var body := card(list,Color.TRANSPARENT,14,9,0,10)
+	var head := card(body,Color("#ffca42"),15,12,15,5)
+	var totals := row(head)
+	label(totals,"进行中  %d / 3"%delivery.active_count(),19,RIDER_INK,true).size_flags_horizontal = SIZE_EXPAND_FILL
+	label(totals,"已送 %d 单   ¥%d"%[delivery.completed,delivery.income],15,RIDER_INK,true)
+	if state.progress.vehicle<2:
+		var price: int = state.progress.PRICES[2]
+		label(head,"需要自备电瓶车，首次接单解锁骑手端",15,RIDER_INK)
+		button(head,"购入二手电瓶车  ¥%d"%price if state.cash>=price else "购车需 ¥%d，余额不足"%price,
+			_buy_ebike.bind(from_city),accent,WHITE).disabled = state.cash<price
+	else:
+		label(head,"M 看地图   ·   2 骑车   ·   E 取餐或送达",15,RIDER_INK)
+	for i in delivery.orders.size():
+		var order := delivery.orders[i]
+		var panel := card(body,WHITE,15,10,15,6)
+		var top := row(panel)
+		var status: String = ["可接单","待取餐","配送中"][order.stage]
+		label(top,"%d 号   %s"%[i+1,status],17,accent,true).size_flags_horizontal = SIZE_EXPAND_FILL
+		label(top,"¥%d"%order.pay,21,Color("#c75019"),true)
+		for entry in [["取",order.store,Color("#936000")],["送",order.address,accent]]:
+			var line := row(panel,11)
+			label(line,entry[0],14,entry[2],true)
+			label(line,entry[1],16,INK,true)
+		if order.stage==Delivery.Stage.AVAILABLE:
+			var take := button(panel,"接单" if state.progress.vehicle>=2 else "需电瓶车",_accept_order.bind(i,order.id,from_city),Color("#ff9c30"),RIDER_INK,16,10,10,6)
+			take.disabled = state.progress.vehicle<2 or state.progress.sick()
+		else:
+			button(panel,"查看地图",_rider_map,RIDER_CREAM,accent,16,10,10,6)
+
+func _buy_ebike(from_city: bool) -> void:
+	if state.progress.buy_vehicle(state,2):
+		message = "已购入电瓶车，按 2 骑车。"
+		rider_orders(from_city)
+
+func _accept_order(slot: int, id: int, from_city: bool) -> void:
+	var first := not delivery.unlocked
+	if delivery.accept(slot,id,state.progress):
+		rider_tile.show()
+		if first: message = "已接单，手机桌面已解锁「外卖骑手端」。"
+		rider_orders(from_city)
+
+func _rider_map() -> void:
+	state.dismiss()
+	state.map_requested.emit()

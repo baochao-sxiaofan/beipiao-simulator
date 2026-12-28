@@ -273,17 +273,6 @@ func _courtyard_parking() -> void:
 
 func _riverside_market() -> void:
 	begin_section(self,"RiversideMarket")
-	for key in Layout.RIVER_STALL_X:
-		var x: float = Layout.RIVER_STALL_X[key]
-		model_batch("fruit_stall",Vector3(x,.15,14.39),Basis(Vector3.UP,PI),25,true)
-		var sign := "周家果园" if key == "RiverOrchard" else "小林鲜果"
-		market_canvas(sign,Vector3(x,2.09,14.717),Vector2(1.649,.30),Vector2.ZERO,PI)
-		solid(x-.99,x+.99,13.85,14.92)
-		for i in 2:
-			var xx := x+1.24+i*.37
-			block(Vector3(xx,.31,14.53),Vector3(.33,.32,.45),tones.wood)
-			block(Vector3(xx,.476,14.53),Vector3(.071,.013,.45),tones.paper)
-			solid(xx-.17,xx+.17,14.30,14.76)
 	for x: float in Layout.RIVER_TABLE_X:
 		block(Vector3(x,.797,14.5),Vector3(.78,.06,.95),tones.wood)
 		block(Vector3(x,.46,14.5),Vector3(.11,.62,.11),tones.metal)
@@ -528,9 +517,8 @@ func make_traffic_car(parent: Node3D, title: String, color: Color, wheels: Array
 			tones.rubber, tones.hub, 0.0, true, color)
 	else:
 		_car_body(Vector3.ZERO, color, 0.0, true, style)
-	for child in section.get_children():
-		if child.name.begins_with("RollingWheel"):
-			wheels.append(child as Node3D)
+	for child in section.find_children("RollingWheel*", "Node3D", true, false):
+		wheels.append(child as Node3D)
 	finish_section()
 	return section
 

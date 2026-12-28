@@ -84,8 +84,8 @@ func open(index:int,room_name:String,status:String,can_rest:bool,day:bool,outfit
 	grade.material = finish
 	visitor = Actor.new()
 	world.add_child(visitor)
-	if not outfit.is_empty():
-		visitor.set_outfit_colors(Color(outfit.shirt),Color(outfit.pants))
+	for slot in outfit:
+		visitor.equip_piece(slot,outfit[slot])
 	controls = Control.new()
 	add_child(controls)
 	controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -283,7 +283,7 @@ func offer_sleep() -> void:
 		_leave(true)
 		return
 	confirming = true
-	hint.text = "睡到下一个早上 08:00，饱食 −16，体力回满。醒来后回到楼下。   Esc 取消"
+	hint.text = "睡到下一个早上 08:00，按时间消耗饱食，洗漱后整洁和体力回满。醒来后回到楼下。   Esc 取消"
 	sleep_button.text = "确认休息   E"
 
 func _input(event:InputEvent) -> void:

@@ -6,10 +6,11 @@ render_mode specular_schlick_ggx;
 uniform vec4 tint : source_color;
 uniform bool glazing = false;
 
-varying float pane_height;
+uniform sampler2D road_grain : filter_linear_mipmap, repeat_enable;
+varying vec3 panel;
 
 void vertex() {
-	pane_height = VERTEX.y;
+	panel = VERTEX;
 }
 
 void fragment() {
@@ -22,8 +23,8 @@ void fragment() {
 	horizon = mix(horizon, vec3(.76,.83,.90) - .18*ray.y, sky);
 	if (glazing) {
 		// A shaded dashboard edge, graded glass and a cool upper sun strip.
-		float lower = smoothstep(.83, 1.30, pane_height);
-		float visor = smoothstep(1.235, 1.375, pane_height);
+		float lower = smoothstep(.83, 1.30, panel.y);
+		float visor = smoothstep(1.235, 1.375, panel.y);
 		float reflection = .095 + .22*edge + .105*sky + .22*lower;
 		vec3 interior = mix(vec3(.047,.060,.071), vec3(.075,.124,.143), lower);
 		vec3 glass = mix(interior, horizon, reflection);
@@ -33,7 +34,14 @@ void fragment() {
 	} else {
 		float shoulder = smoothstep(-.08,.02,ray.y) * (1.0-smoothstep(.05,.22,ray.y));
 		ALBEDO = mix(tint.rgb * (.82 + .18*sill),horizon,.022 + .123*sky + .19*edge + .088*shoulder);
-		ROUGHNESS = .26;
+		// Object-space streaks follow the car, including during turns.
+		vec2 uv = vec2(panel.x + panel.z, panel.y);
+		vec4 dust = texture(road_grain, uv * vec2(1.6,.65));
+		float splash = (1.0-smoothstep(.12,.53,panel.y+.18*(dust.g-.5))) * (.24+.64*dust.a);
+		ALBEDO = mix(ALBEDO, vec3(.19,.155,.12), splash*.32);
+		ROUGHNESS = clamp(.21 + .09*dust.b + .37*splash,.2,.77);
+		CLEARCOAT = .52*(1.0-splash);
+		CLEARCOAT_ROUGHNESS = .18+.42*splash;
 		METALLIC = .24;
 	}
 	SPECULAR = .46;

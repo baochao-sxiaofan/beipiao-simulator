@@ -6,6 +6,7 @@ const Frontages = preload("res://street/street_frontages.gd")
 const Furniture = preload("res://street/street_furniture.gd")
 const Actor = preload("res://street/street_actor.gd")
 const StreetHud = preload("res://street/street_hud.gd")
+const StreetAudio = preload("res://street/street_audio.gd")
 const StreetLife = preload("res://street/street_life.gd")
 const EastDistrict = preload("res://street/street_east_district.gd")
 const WenmingRoad = preload("res://street/street_wenming_road.gd")
@@ -57,6 +58,9 @@ const STARLIGHT_CAMERA_FAR := 54.0
 var tour: Tour
 @onready var buildings := $Frontages as Frontages
 @onready var street := $Roadside as Furniture
+var interaction_near := false
+var interaction_focus := 0.0
+var street_audio := StreetAudio.new()
 @onready var life := $StreetLife as StreetLife
 @onready var district := $EastDistrict as EastDistrict
 @onready var wenming := $WenmingRoad as WenmingRoad
@@ -65,6 +69,7 @@ var tour: Tour
 @onready var expansion_zones: Array[ExpansionGround] = [labor_market, $NightlifeQuarter, $LuxuryEstate]
 @onready var actor := $Walker as Actor
 @onready var camera := $FollowCamera as Camera3D
+@onready var walking_fov := camera.fov
 @onready var depth_ink := $FollowCamera/DepthInk as MeshInstance3D
 @onready var hud := $StreetHUD as StreetHud
 @onready var sky_light := $OvercastSun as DirectionalLight3D
@@ -78,6 +83,7 @@ var tour: Tour
 @onready var daylight_ambient_color := ambient.ambient_light_color
 
 var ground_point := Layout.SPAWN
+var last_slide := Vector2.ZERO
 var room_bounds: Array[Rect2] = []
 var obstruction_grid: Dictionary[Vector2i, Array] = {}
 var parking_grid: Dictionary[Vector2i, Array] = {}
@@ -93,7 +99,25 @@ var diner_door := Vector3.ZERO
 var diner_view := 0.0
 var qiao_shop_walk_active := false
 var qiao_shop_camera_blend := 0.0
+const Shift = preload("site_shift.gd")
+var inspected_booth := -1
+var shift: Shift
+var pack_before_shift := false
+var work_yard := preload("site_yard.gd").new()
+var work_layer := CanvasLayer.new()
+const Trade = preload("night_trade.gd")
+var market := preload("night_market.gd").new()
 var hunger := 80.0
+const EBIKE_SHOP := Vector2(-84,-3.3)
+const SERVICES := {
+	EBIKE_SHOP:"捷达电动车  ·  购车",
+	Layout.LODGING:"东巷住宿  ·  日租 / 月租",
+	Layout.SITE:"客运站工地  ·  查看打工面板",
+	Layout.LUNCH:"三轮车盒饭摊  ·  ¥12",
+	Layout.HOSPITAL:"兴华医院  ·  急诊",
+	Layout.LABOR_GATE+Vector2(0,2):"招工市场  ·  今日岗位",
+	Layout.LABOR_JOB_BOARD+Vector2(0,1.4):"招工市场  ·  今日岗位"
+}
 var stamina := 105.0
 var stamina_exhausted := false
 var rented_shared_bike := false
@@ -131,10 +155,12 @@ func _ready() -> void:
 		room_bounds.append_array(zone.obstruction)
 	_index_obstructions()
 	life.populate(street, _static_ground_clear, _ground_height)
+	add_child(street_audio)
+	street_audio.setup(life)
 	for zone in expansion_zones:
 		for node in zone.find_children("*","Node3D",true,false):
 			if node is NPC:
-				life.residents.append(node)
+				life.register_resident(node)
 				node.work(life.residents.size()*1.29)
 	for staff in life.clerks:
 		var sname := String(staff.name)
@@ -150,10 +176,37 @@ func _ready() -> void:
 				door_profiles.append(prof.merged(door))
 		else:
 			door_profiles.append(prof)
+	work_yard.name = "StationYard"
+	add_child(work_yard)
+	add_child(market)
+	# Keep the lens and sun independent of the horizontal city transform.
+	camera.top_level = true
+	sky_light.top_level = true
+	scale = Layout.CITY_SCALE
+	actor.scale /= Layout.CITY_SCALE
+	for node in find_children("*", "Node3D", true, false):
+		if node is NPC:
+			node.scale /= Layout.CITY_SCALE
+	work_layer.layer = 7
+	add_child(work_layer)
 	dialogue = Dialogue.new()
 	dialogue.name = "StreetDialogue"
 	hud.add_child(dialogue)
 	hud.move_child(hud.minimap, -1)
+	var sync_board := func(): hud.board.visible = not (dialogue.dialogue.visible or dialogue.bag.visible or dialogue.stall_panel.visible or dialogue.site_panel.visible or dialogue.recruitment_panel.visible)
+	dialogue.dialogue.visibility_changed.connect(sync_board)
+	dialogue.bag.visibility_changed.connect(sync_board)
+	dialogue.recruitment_panel.visibility_changed.connect(sync_board)
+	dialogue.site_panel.visibility_changed.connect(sync_board)
+	dialogue.stall_panel.visibility_changed.connect(sync_board)
+	dialogue.stall_panel.requested.connect(_start_stall)
+	dialogue.site_panel.requested.connect(_select_shift)
+	dialogue.map_requested.connect(_open_map)
+	dialogue.rested.connect(func():
+		stamina = _current_max_stamina()
+		stamina_exhausted = false
+		_sync_vitals_ui()
+	)
 	dialogue.talk_requested.connect(_try_talk)
 	dialogue.dialogue_closed.connect(_on_dialogue_closed)
 	dialogue.time_changed.connect(_on_time_changed)
@@ -163,6 +216,8 @@ func _ready() -> void:
 	dialogue.qiao_overnight_walk = _walk_into_qiao_shop
 	dialogue.rest_at_home = _rest_at_home
 	dialogue.phone.rental.view_home = _open_home
+	hud.minimap.delivery = dialogue.phone.delivery
+	dialogue.phone.delivery.changed.connect(hud.minimap.queue_redraw)
 	var init_night_glow := _night_glow_at_period()
 	buildings.update_shop_schedules(dialogue.hour_of_day(), init_night_glow, clerks_by_name, null)
 	wenming.update_schedules(dialogue.hour_of_day(), 0.0, clerks_by_name, null, true, init_night_glow)
@@ -236,9 +291,9 @@ func prime_neighborhoods() -> void:
 			zone.show()
 	for at: Vector2 in [Vector2(-74,-2),Vector2(-42,-2),Vector2(-16,5),
 			Vector2(-6,-2),Vector2(6,-2),Vector2(18,-2),Vector2(29,-2),Vector2(41,-2),
-			Vector2(55,3),Vector2(92,-14),Vector2(.44,-42),Vector2(.44,-30),Vector2(14,-82),Vector2(-62,103),
+			Vector2(55,3),Vector2(92,-14),Vector2(.44,-42),Vector2(.44,-30),Vector2(14,-82)+Layout.MARKET_OFFSET,Vector2(-62,103),
 			Vector2(.44,19),Vector2(.44,27),Vector2(-24,35),Vector2(-6,35),Vector2(24,35),Vector2(38,35)]:
-		var foot := Vector3(at.x,.15,at.y)
+		var foot := to_global(Vector3(at.x,.15,at.y))
 		probe.look_at_from_position(foot+CAMERA_OFFSET,foot+Vector3.UP*CAMERA_FOCUS_HEIGHT,Vector3.UP)
 		preview.render_target_update_mode = SubViewport.UPDATE_ONCE
 		await get_tree().process_frame
@@ -317,7 +372,14 @@ func prime_starlight_rendering(prime_day_and_night: bool = false) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if shift!=null or market.active>=0: return
+	market.animate_sellers(ground_point,delta,life.elapsed)
+	if dialogue.progress.sick() and not dialogue.transitioning:
+		if not dialogue.admitted: _admit()
+		return
+	_update_interaction_focus(delta)
 	if tour!=null or hud.minimap.expanded:
+		street_audio.step(delta, life, actor.position, camera, dialogue.hour_of_day(), false, true)
 		return
 	if not qiao_shop_walk_active:
 		_step_player(delta)
@@ -327,6 +389,7 @@ func _physics_process(delta: float) -> void:
 	wenming.update_schedules(dialogue.hour_of_day(), delta, clerks_by_name, active_talker,
 		false, _night_glow_at_period())
 	life.step(delta, ground_point, BODY_RADIUS, camera)
+	street_audio.step(delta, life, actor.position, camera, dialogue.hour_of_day(), dialogue.is_open(), false)
 	var phase := Layout.signal_at(life.elapsed)
 	district.update_signals(phase)
 	for zone in expansion_zones:
@@ -351,9 +414,11 @@ func _step_player(delta: float) -> void:
 			speed = BICYCLE_SPEED if not stamina_exhausted else (RUN_SPEED * 1.15)
 		elif sprinting:
 			speed = RUN_SPEED
-		_walk((sideways * keys.x + down * keys.y).normalized() * speed * delta, delta)
+		_walk((sideways * keys.x + down * keys.y).normalized() * speed * delta / Layout.METRES_PER_UNIT, delta)
+	if not moving:
+		last_slide = Vector2.ZERO
 	var motion := ground_point - start
-	var actual_speed := motion.length() / maxf(delta, 0.0001)
+	var actual_speed := motion.length() * Layout.METRES_PER_UNIT / maxf(delta, 0.0001)
 	_update_vitals(delta, actual_speed > 0.12, sprinting and actual_speed > 2.5)
 	if not moving and actor.ride_mode != Actor.RideMode.FOOT:
 		actor.ride_steer = actor.ride_controls(Vector2.ZERO, delta).y
@@ -369,7 +434,7 @@ func _step_player(delta: float) -> void:
 
 
 func _current_max_stamina() -> float:
-	return lerpf(STAMINA_MIN_CAP, STAMINA_MAX_CAP, clampf(hunger / HUNGER_MAX, 0.0, 1.0))
+	return lerpf(STAMINA_MIN_CAP, STAMINA_MAX_CAP, clampf(hunger / HUNGER_MAX, 0.0, 1.0)) + dialogue.progress.strength
 
 
 func _current_stamina_regen() -> float:
@@ -379,17 +444,6 @@ func _current_stamina_regen() -> float:
 
 func _update_vitals(delta: float, moving: bool, sprinting: bool) -> void:
 	if not dialogue.is_open():
-		var hunger_drain := 0.10
-		if sprinting:
-			hunger_drain = 0.72
-		elif actor.ride_mode == Actor.RideMode.BICYCLE and moving:
-			hunger_drain = 0.42
-		elif actor.ride_mode == Actor.RideMode.EBIKE and moving:
-			hunger_drain = 0.18
-		elif moving:
-			hunger_drain = 0.28
-		hunger = clampf(hunger - hunger_drain * delta, 0.0, HUNGER_MAX)
-
 		var max_stam := _current_max_stamina()
 		var regen := _current_stamina_regen()
 		if sprinting:
@@ -419,7 +473,7 @@ func _sync_vitals_ui() -> void:
 	if last_vitals == key:
 		return
 	last_vitals = key
-	hud.update_vitals(hunger, stamina, max_stam, STAMINA_MAX_CAP, regen, stamina_exhausted, int(actor.ride_mode))
+	hud.update_vitals(hunger, stamina, max_stam, STAMINA_MAX_CAP + dialogue.progress.strength, regen, stamina_exhausted, int(actor.ride_mode))
 
 
 func _on_food_eaten(item_name: String, restore: float) -> void:
@@ -429,11 +483,11 @@ func _on_food_eaten(item_name: String, restore: float) -> void:
 	stamina = clampf(stamina + maxf(0.0, new_max - old_max) + restore * 0.35, 0.0, new_max)
 	stamina_exhausted = false
 	_sync_vitals_ui()
-	hud.show_toast("享用了%s · 饱食 +%d（体力上限 %d）" % [item_name, roundi(restore), roundi(new_max)])
+	hud.show_toast("享用了%s · 饱食 +%d（耐力上限 %d）" % [item_name, roundi(restore), roundi(new_max)])
 
 
 func _on_hunger_shifted(delta_hunger: float) -> void:
-	hunger = clampf(hunger + delta_hunger, minf(12.0,hunger), HUNGER_MAX)
+	hunger = clampf(hunger + delta_hunger, 0.0, HUNGER_MAX)
 	stamina = minf(stamina, _current_max_stamina())
 	_sync_vitals_ui()
 
@@ -450,7 +504,7 @@ func _open_home(i:int) -> void:
 	add_child(tour)
 	hud.hide()
 	tour.open(i,rental.ROOMS[i].name,state,rental.can_live(i),dialogue.hour_of_day()>=6 and dialogue.hour_of_day()<19,
-		dialogue.owned_outfits.get(dialogue.worn_outfit,{}))
+		dialogue.outfit_specs())
 	tour.finished.connect(_close_home.bind(i),CONNECT_ONE_SHOT)
 
 
@@ -474,7 +528,7 @@ func _rest_at_home(door: Vector2) -> bool:
 		actor.set_ride_mode(Actor.RideMode.FOOT)
 		var until_morning := 480.0-dialogue.minutes_of_day
 		dialogue.advance_minutes(until_morning if until_morning>0 else until_morning+1440)
-		dialogue.hunger_shifted.emit(-16.0)
+		dialogue.progress.wash()
 		stamina = _current_max_stamina()
 		stamina_exhausted = false
 		_sync_vitals_ui()
@@ -486,6 +540,9 @@ func _rest_at_home(door: Vector2) -> bool:
 
 func _toggle_vehicle(target_mode: Actor.RideMode) -> void:
 	if qiao_shop_walk_active or dialogue.is_open():
+		return
+	if target_mode==Actor.RideMode.EBIKE and dialogue.progress.vehicle<2:
+		hud.show_toast("尚未拥有电瓶车，可在 85同城的外卖骑手岗位购车")
 		return
 	var was_rented := rented_shared_bike
 	var next_mode := Actor.RideMode.FOOT if actor.ride_mode == target_mode else target_mode
@@ -506,6 +563,7 @@ func _toggle_vehicle(target_mode: Actor.RideMode) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if shift!=null or dialogue.progress.sick(): return
 	if tour!=null: return
 	var key_event := event as InputEventKey
 	var toggles_map := key_event != null and key_event.pressed and not key_event.echo and key_event.physical_keycode == KEY_M
@@ -619,16 +677,84 @@ func _nearby_shared_bike() -> Dictionary:
 	return best
 
 
+func _update_interaction_focus(delta: float) -> void:
+	var target := 0.0
+	if tour == null and not hud.minimap.expanded:
+		if dialogue.dialogue.visible:
+			target = 1.0
+		elif interaction_near and not dialogue.is_open():
+			target = 0.22
+	if interaction_focus == target:
+		return
+	interaction_focus = lerpf(interaction_focus, target, 1.0 - exp(-delta * 11.0))
+	if absf(target - interaction_focus) < 0.001:
+		interaction_focus = target
+	camera.fov = walking_fov - interaction_focus * 11.0
+	post_grade.set_shader_parameter("interaction_focus", interaction_focus)
+
+
+func _nearby_booth() -> int:
+	if not Layout.LABOR_HALL.has_point(ground_point) or actor.ride_mode != Actor.RideMode.FOOT:
+		return -1
+	for i in LaborMarket.Listings.BOOTHS.size():
+		var offset := ground_point - Layout.MARKET_OFFSET - Layout.MarketPlan.booth_center(i)
+		# Only the visitor side of the table. Allow a little drift after dismissal.
+		var margin := .18 if inspected_booth == i else 0.
+		if absf(offset.x) <= 1.2 + margin and offset.y >= .7 and offset.y <= 1.68 + margin:
+			return i
+	return -1
+
+
+func _inspect_booth(index: int) -> void:
+	inspected_booth = index
+	dialogue.show_prompt("")
+	hud.show_movement_controls(false)
+	dialogue.shade.modulate.a = 1.
+	dialogue.shade.show()
+	dialogue.recruitment_panel.open(index,Vector3(dialogue.progress.health,hunger,dialogue.progress.hygiene))
+
+
 func _update_interaction_prompt() -> void:
+	interaction_near = false
 	hud.show_movement_controls(not dialogue.is_open())
 	if dialogue.is_open():
 		dialogue.show_prompt("")
+		return
+	var booth := _nearby_booth()
+	if booth < 0:
+		inspected_booth = -1
+	elif not dialogue.progress.sick() and shift == null:
+		if inspected_booth != booth:
+			_inspect_booth(booth)
+		else:
+			var center := Layout.MarketPlan.booth_center(booth) + Layout.MARKET_OFFSET
+			var marker := to_global(Vector3(center.x,3.3,center.y-.62))
+			dialogue.show_prompt("",camera.unproject_position(marker),"E    查看招聘信息")
+		return
+	var pitch := market.nearby(ground_point)
+	if pitch>=0 and Trade.is_open(dialogue.minutes_of_day):
+		var kind: int = market.KINDS[pitch]
+		var anchor := to_global(Vector3(market.X[pitch],1.1,market.Z+.66))
+		dialogue.show_prompt("",camera.unproject_position(anchor),"E   "+("摆摊" if kind<0 else market.TITLES[pitch]),Color("#ddceaf"))
+		return
+	var rider := dialogue.phone.delivery
+	var slot := rider.nearby(ground_point)
+	if slot>=0:
+		var order := rider.orders[slot]
+		var at := rider.target(order)
+		var action := "取餐 · "+str(order.store) if order.stage==rider.Stage.PICKUP else "送达 · "+str(order.address)
+		dialogue.show_prompt("",camera.unproject_position(to_global(Vector3(at.x,2.2,at.y))),"E   %d 号 %s"%[slot+1,action])
+		return
+	var point := _service_point()
+	if point!=Vector2.INF:
+		dialogue.show_prompt("",camera.unproject_position(to_global(Vector3(point.x,2.2,point.y))),"E    "+SERVICES[point])
 		return
 	var nearby := _nearby_talker()
 	if nearby != null:
 		var profile: Dictionary = Interactions.PEOPLE[String(nearby.name)]
 		var is_open_now := dialogue.is_profile_open(profile)
-		var anchor: Vector3 = profile.door_point if profile.has("door_point") else (nearby.global_position + Vector3.UP * 1.92)
+		interaction_near = is_open_now
+		var anchor: Vector3 = to_global(profile.door_point) if profile.has("door_point") else (nearby.global_position + Vector3.UP * 1.92)
 		if not is_open_now:
 			var hours_str := String(profile.get("hours_text", ""))
 			dialogue.show_prompt("", camera.unproject_position(anchor),
@@ -640,7 +766,8 @@ func _update_interaction_prompt() -> void:
 		return
 	var door_prof := _nearby_door_profile()
 	if not door_prof.is_empty():
-		var anchor: Vector3 = door_prof.door_point
+		interaction_near = dialogue.is_profile_open(door_prof)
+		var anchor: Vector3 = to_global(door_prof.door_point)
 		if not dialogue.is_profile_open(door_prof):
 			var hours_str := String(door_prof.get("hours_text", ""))
 			dialogue.show_prompt("", camera.unproject_position(anchor),
@@ -651,7 +778,7 @@ func _update_interaction_prompt() -> void:
 	var near_bike := _nearby_shared_bike()
 	if not near_bike.is_empty():
 		var bp: Vector2 = near_bike["pos"]
-		var anchor := Vector3(bp.x, 1.38, bp.y)
+		var anchor := to_global(Vector3(bp.x, 1.38, bp.y))
 		var brand := String(near_bike.get("brand", "共享单车"))
 		dialogue.show_prompt("", camera.unproject_position(anchor),
 			"E    扫码骑%s（¥%d）" % [brand, SHARED_BIKE_COST])
@@ -680,7 +807,23 @@ func _update_hotpot_callout() -> void:
 
 
 func _try_talk() -> void:
-	if dialogue.is_open():
+	if dialogue.is_open() or shift!=null or dialogue.progress.sick(): return
+	var booth := _nearby_booth()
+	if booth >= 0:
+		_inspect_booth(booth)
+		return
+	var pitch := market.nearby(ground_point)
+	if pitch>=0 and Trade.is_open(dialogue.minutes_of_day):
+		_market_menu(pitch)
+		return
+	var notice := dialogue.phone.delivery.interact(ground_point,actor.ride_mode==Actor.RideMode.EBIKE,dialogue)
+	if not notice.is_empty():
+		hud.show_toast(notice)
+		_update_interaction_prompt()
+		return
+	var point := _service_point()
+	if point!=Vector2.INF:
+		_service(point)
 		return
 	var nearby := _nearby_talker()
 	if nearby != null:
@@ -870,8 +1013,8 @@ func _on_time_changed(_day_idx: int, _period: int) -> void:
 	_update_view()
 
 
-func _on_outfit_changed(shirt: Color, pants: Color) -> void:
-	actor.set_outfit_colors(shirt, pants)
+func _on_outfit_changed(slot: String, spec: Dictionary) -> void:
+	actor.equip_piece(slot,spec)
 
 
 func _movement_input() -> Vector2:
@@ -889,12 +1032,13 @@ func _walk(motion: Vector2, delta := 1.0 / 60.0) -> void:
 	var steps := maxi(1, ceili(motion.length() / 0.14))
 	var step := motion / float(steps)
 	for i in range(steps):
-		var x_move := ground_point + Vector2(step.x, 0)
-		if _can_stand(x_move):
-			ground_point = x_move
-		var z_move := ground_point + Vector2(0, step.y)
-		if _can_stand(z_move):
-			ground_point = z_move
+		if _foot_step_clear(ground_point + step):
+			ground_point += step
+			last_slide = Vector2.ZERO
+		else:
+			var next := StreetLife.slide_step(ground_point, step, _foot_step_clear, last_slide)
+			last_slide = next - ground_point
+			ground_point = next
 
 
 func _walk_riding(motion: Vector2, delta: float) -> void:
@@ -930,14 +1074,19 @@ func _can_occupy(at: Vector2, mode: Actor.RideMode, yaw: float) -> bool:
 		return _contact_clear(at, BODY_RADIUS)
 	var contacts := BICYCLE_CONTACTS if mode == Actor.RideMode.BICYCLE else EBIKE_CONTACTS
 	for part: Vector3 in contacts:
-		if not _contact_clear(at + Vector2(part.x, part.y).rotated(-yaw), part.z):
+		if not _contact_clear(at + Vector2(part.x, part.y).rotated(-yaw) / Layout.METRES_PER_UNIT, part.z / Layout.METRES_PER_UNIT):
 			return false
 	return true
 
 
-func _contact_clear(at: Vector2, radius: float) -> bool:
+func _foot_step_clear(at: Vector2) -> bool:
+	# Allow separation if a scheduled crowd appears around the player.
+	return _contact_clear(at, BODY_RADIUS, ground_point)
+
+
+func _contact_clear(at: Vector2, radius: float, origin := Vector2.INF) -> bool:
 	return (Layout.playable(at, radius) and _static_ground_clear(at, radius)
-		and not life.blocks_staff(at, radius) and not life.blocks_walkers(at, radius)
+		and not life.blocks_staff(at, radius, origin) and not life.blocks_walkers(at, radius, origin)
 		and not life.blocks_traffic(at, radius))
 
 
@@ -970,6 +1119,7 @@ func _index_rect(grid: Dictionary, bounds: Rect2, value: Variant) -> void:
 
 
 func _static_ground_clear(at: Vector2, radius: float) -> bool:
+	if market.blocks(at,radius): return false
 	var extent := Vector2.ONE * radius
 	var low := _obstruction_cell(at - extent)
 	var high := _obstruction_cell(at + extent)
@@ -1038,7 +1188,7 @@ func _ground_height(at: Vector2) -> float:
 func _update_view() -> void:
 	actor.position = Vector3(ground_point.x, _ground_height(ground_point), ground_point.y)
 	var focus := actor.position + Vector3(0, CAMERA_FOCUS_HEIGHT, 0)
-	var offset := CAMERA_OFFSET
+	var offset := CAMERA_OFFSET / Layout.CITY_SCALE
 	var east_cutaway_target := focus
 	var starlight_profile := _starlight_profile(ground_point)
 	var district_view := starlight_profile.x
@@ -1048,11 +1198,11 @@ func _update_view() -> void:
 	var view_distance := lerpf(STREET_CAMERA_FAR, STARLIGHT_CAMERA_FAR, district_view)
 	if not is_equal_approx(camera.far, view_distance):
 		camera.far = view_distance
-	offset = offset.lerp(STARLIGHT_CAMERA_OFFSET, starlight_view)
+	offset = offset.lerp(STARLIGHT_CAMERA_OFFSET / Layout.CITY_SCALE, starlight_view)
 	focus.x = lerpf(focus.x, Layout.NIGHTLIFE_CENTER_X, 0.22 * district_view)
 	var frontage := _south_front_camera_weight(Layout.LUXURY_GATE_FORECOURT.grow_individual(0.0, 0.0, 0.0, 1.6))
 	frontage = maxf(frontage, _south_front_camera_weight(Layout.FACTORY_GATE_APRON) * 0.67)
-	offset = offset.lerp(SOUTH_FRONT_CAMERA_OFFSET, frontage)
+	offset = offset.lerp(SOUTH_FRONT_CAMERA_OFFSET / Layout.CITY_SCALE, frontage)
 	# Stay on the courtyard side of the shop backs when walking along the inner lane.
 	var yard_gap := Layout.REAR_WALL_LINE - ground_point.y
 	var yard_x := absf(ground_point.x)
@@ -1077,23 +1227,27 @@ func _update_view() -> void:
 		var distance := Vector2(focus.x, focus.z).distance_to(door + Vector2(0.20, 0.10))
 		var doorway_blend := 1.0 - smoothstep(0.32, 1.24, distance)
 		var close_offset := SHOP_WALK_CAMERA_OFFSET.lerp(SHOP_DOOR_CAMERA_OFFSET, doorway_blend)
-		offset = CAMERA_OFFSET.lerp(close_offset, qiao_shop_camera_blend)
+		offset = (CAMERA_OFFSET / Layout.CITY_SCALE).lerp(close_offset, qiao_shop_camera_blend)
 		# Keep the storefront visible as the camera watches from the alley.
 		east_cutaway_target = Vector3(focus.x, focus.y, maxf(focus.z, door.y + 0.32))
-	camera.position = focus - Vector3.UP * CAMERA_FOCUS_HEIGHT + offset
+	var eye := focus - Vector3.UP * CAMERA_FOCUS_HEIGHT + offset
 	focus.y += 2.15 * frontage + 1.43 * starlight_view
 	if diner_view > 0.0 and not diner_door.is_zero_approx():
 		var amount := smoothstep(0.,1.,diner_view)
-		camera.position = camera.position.lerp(diner_door+Vector3(.18,.283,1.71),amount)
+		eye = eye.lerp(diner_door+Vector3(.18,.283,1.71),amount)
 		focus = focus.lerp(diner_door+Vector3(0,-1.31,-2.72),amount)
-	camera.look_at(focus, Vector3.UP)
-	var revealing_east := district.update_cutaway(camera.position, east_cutaway_target)
-	var revealing_wm := wenming.update_cutaway(camera.position, focus)
-	var revealing_west := west_district.update_cutaway(camera.position, focus)
-	var revealing_street := street.update_cutaway(camera.position, focus)
+	var entry := 1.-smoothstep(1.6,6.4,ground_point.distance_to(Layout.SITE))
+	if entry>0:
+		eye = eye.lerp(actor.position+Vector3(1.35,3.36,8.55),entry)
+		focus = focus.lerp(actor.position+Vector3(-.7,2.32,-1.5),entry)
+	camera.look_at_from_position(to_global(eye), to_global(focus), Vector3.UP)
+	var revealing_east := district.update_cutaway(eye, east_cutaway_target)
+	var revealing_wm := wenming.update_cutaway(eye, focus)
+	var revealing_west := west_district.update_cutaway(eye, focus)
+	var revealing_street := street.update_cutaway(eye, focus)
 	var revealing := revealing_street or revealing_east or revealing_wm or revealing_west
 	for zone in expansion_zones:
-		var revealing_expansion := zone.update_cutaway(camera.position, focus)
+		var revealing_expansion := zone.update_cutaway(eye, focus)
 		revealing = revealing or revealing_expansion
 	if revealing != cutaway_shown:
 		cutaway_shown = revealing
@@ -1110,11 +1264,12 @@ func _update_view() -> void:
 
 
 func _update_zone_culling(force: bool = false) -> void:
-	var cam_xz := Vector2(camera.global_position.x, camera.global_position.z)
+	var local_eye := to_local(camera.global_position)
+	var cam_xz := Vector2(local_eye.x, local_eye.z)
 	if not force and cam_xz.distance_squared_to(_last_zone_cull_pos) < 4.0:
 		return
 	_last_zone_cull_pos = cam_xz
-	var reach := camera.far + 16.0
+	var reach := camera.far / scale.x + 16.0
 	var reach_sq := reach * reach
 	for zone: Node3D in zone_bounds:
 		var rect: Rect2 = zone_bounds[zone]
@@ -1134,11 +1289,22 @@ func _update_world_time(force: bool = false) -> void:
 	var night := _night_glow_at_period()
 	var changed_period := dialogue.period != environment_period
 	time_key = current
+	var opening := Trade.is_open(dialogue.minutes_of_day) and not market.visible
+	market.visible = Trade.is_open(dialogue.minutes_of_day)
+	if opening and market.blocks(ground_point,1.2) and not _can_stand(ground_point):
+		# A pitch can be occupied at the instant the vendor arrives.
+		for x in [0.,.7,-.7,1.4,-1.4]:
+			var exit_point := Vector2(ground_point.x+x,12.55)
+			if _can_stand(exit_point):
+				ground_point = exit_point
+				_update_view()
+				break
 	for zone in geometry_zones:
 		if changed_period or force:
 			zone.set_night_lighting(night)
 		zone.update_storefront_signs(hour, night)
 	labor_market.update_operations(hour, ground_point)
+	life.update_market_walkers(labor_market.hall_people.visible)
 	buildings.update_shop_schedules(hour, night, clerks_by_name, active_talker)
 	wenming.update_schedules(hour, 0.0, clerks_by_name, active_talker, force or changed_period, night)
 	for key in ["StarlightGrill","StarlightClerk","StarlightBarista"] + Layout.RIVER_STALL_X.keys():
@@ -1210,3 +1376,263 @@ func _south_front_camera_weight(apron: Rect2) -> float:
 func _night_glow_at_period() -> float:
 	var period_idx := dialogue.period if dialogue != null else 1
 	return [0.0, 0.0, 0.58, 1.0][period_idx]
+
+func _service_point() -> Vector2:
+	for point: Vector2 in SERVICES:
+		if ground_point.distance_to(point)<2.5: return point
+	return Vector2.INF
+
+func _service(point: Vector2) -> void:
+	var d := dialogue
+	if point==EBIKE_SHOP:
+		var price := d.progress.PRICES[2]
+		var owned := d.progress.vehicle>=2
+		d.service("捷达电动车","商贸街西口","电瓶车已购入，按 2 骑车。" if owned else "二手电瓶车 ¥%d。买车后可在 85同城或人才市场接外卖单。"%price)
+		if not owned and d.cash>=price:
+			d._option("购买电瓶车  ¥%d"%price,func():
+				if d.progress.buy_vehicle(d,2):
+					d.dismiss()
+					hud.show_toast("已购入电瓶车，按 2 骑车")
+			)
+		d._option("离开",d.dismiss)
+		d._focus_first()
+	elif point==Layout.LODGING:
+		d.toggle_phone()
+		d.phone.show_tab(d.Phone.Section.RENT)
+	elif point==Layout.LUNCH:
+		d.talk_to({"id":"service","name":"盒饭摊主","place":"客运站工地","hello":"两荤一素，十二块一份。吃一份补 30 点饱食，也能带走。",
+			"items":[["工地盒饭","1 份",12,"food",{}]]})
+		d._generic_show_menu()
+	elif point==Layout.HOSPITAL:
+		hud.show_toast("健康 %.1f  ·  低于 80 时须到急诊留院一天。"%d.progress.health)
+	else:
+		_site_menu(point==Layout.SITE)
+
+func _market_menu(pitch: int) -> void:
+	var d := dialogue
+	var kind: int = market.KINDS[pitch]
+	if kind>=0:
+		d.service(market.TITLES[pitch],"商贸街南侧   ·   18:00–22:00","看看有什么喜欢的，晚上十点收摊。")
+		d.person.items = Trade.selection(pitch,kind)
+		d._add_item_menu_options(_market_purchase.bind(pitch))
+	elif actor.ride_mode!=Actor.RideMode.FOOT:
+		d.service("空摊位","商贸街夜市","先下车，再来摆摊。")
+		d._option("下车摆摊",func():
+			d.dismiss()
+			_toggle_vehicle(actor.ride_mode)
+			if actor.ride_mode==Actor.RideMode.FOOT: _market_menu(pitch))
+	else:
+		var items := Trade.stock(d)
+		if not items.is_empty():
+			d.prompt.hide()
+			d.shade.show()
+			d.stall_panel.open(items,stamina)
+			return
+		d.service("空摊位","商贸街南侧   ·   18:00–22:00","还没有能卖的货。去拼夕夕买些食品、百货或短袖，购物车里能加数量。穿在身上的衣服会留给自己。")
+		d._option("打开拼夕夕进货",func():
+			d.dismiss()
+			d.toggle_phone()
+			d.phone.open_app(d.Phone.App.PIN))
+	d._option("离开",d.dismiss)
+	d._focus_first()
+
+func _market_purchase(item: Array, pitch: int) -> void:
+	var d := dialogue
+	d._clear_options()
+	var product: String = item[0]
+	d.line.text = "%s 已放入背包，花费 ¥%d。"%[product,item[2]]
+	if item[3]=="outfit":
+		d._option("现在穿上",func():
+			d._equip_outfit(product)
+			d.dismiss())
+	elif item[3] in ["food","drink"]:
+		var food := d.hunger_restore_for(product,item[3])
+		d._option(("现在喝" if item[3]=="drink" else "趁热吃")+"   ·   饱食 +%d"%food,func():
+			if d._consume_item(product): d.food_eaten.emit(product,food)
+			d.dismiss())
+	d._option("继续挑选",_market_menu.bind(pitch))
+	d._option("离开",d.dismiss)
+	d._focus_first()
+
+func _start_stall(item: Array, price: int, duration: float) -> void:
+	var d := dialogue
+	var pitch := market.nearby(ground_point)
+	if not d.stall_panel.visible or d.transitioning or pitch<0 or market.KINDS[pitch]>=0: return
+	if d.progress.sick() or item not in Trade.stock(d): return
+	var sale := Trade.quote(d,item,price,duration)
+	if sale.is_empty() or sale.stamina>stamina: return
+	var start := d.time_text()
+	d.dismiss()
+	d.transitioning = true
+	hud.hide()
+	await market.play(self,pitch,sale)
+	stamina = maxf(0,stamina-sale.stamina)
+	stamina_exhausted = stamina<=0
+	Trade.settle(d,sale)
+	d.transitioning = false
+	hud.show()
+	_sync_vitals_ui()
+	_update_view()
+	d.service("夜市收摊","商贸街南侧   ·   "+start+" — "+d.time_text(),
+		"%s　单价 ¥%d　售出 %d 件　剩余 %d 件\n收款 ¥%d　进货成本 ¥%d　净收益 ¥%d"%[item[0],price,sale.sold,sale.remaining,sale.gross,sale.gross-sale.profit,sale.profit])
+	d._option("收好钱离开" if sale.sold else "收好货离开",d.dismiss)
+	d._focus_first()
+
+func _site_menu(on_site: bool, skilled := false) -> void:
+	var d := dialogue
+	var p := d.progress
+	if p.site_day!=d.day:
+		p.site_day = d.day
+		p.site_shifts = 0
+	if not on_site:
+		d.service("今日招工","建设北路","建设北路向西过路口，客运站工地 08:00—14:00 日结。小工保底 ¥100，每组另加 ¥10。做满六班可接技能工，保底 ¥200，每组另加 ¥20。")
+		d._option("外卖骑手  ·  ¥10–30 / 单",func():
+			d.dismiss()
+			d.toggle_phone()
+			d.phone.rider_orders()
+		)
+		d._option("查看地图",func(): d.dismiss(); _open_map())
+		d._option("离开",d.dismiss)
+		d._focus_first()
+		return
+	if d.dialogue.visible: d.dismiss()
+	d.shade.modulate.a = 1.
+	d.shade.show()
+	d.site_panel.open([_site_offer(false),_site_offer(true)],skilled)
+
+func _select_shift(skilled: bool, automatic: bool) -> void:
+	if automatic: _auto_shift(skilled)
+	else: _start_shift(skilled)
+
+func _shift_blocker(skilled: bool, automatic: bool) -> String:
+	var p := dialogue.progress
+	if p.sick(): return "请先就医"
+	if dialogue.minutes_of_day<480 or dialogue.minutes_of_day>=840: return "不在招工时段"
+	if p.site_shifts>=2: return "今天已做满两班"
+	if skilled and p.labor_shifts<6: return "小工还差 %d 班"%(6-p.labor_shifts)
+	if stamina<p.SITE_STAMINA: return "体力不足"
+	if automatic:
+		var best := p.site_best[int(skilled)]
+		if best.y<=0: return "暂无纪录"
+		if dialogue.minutes_of_day+best.y>840: return "剩余工时不足"
+	return ""
+
+func _points(amount: float) -> String:
+	return ("%.2f"%amount).trim_suffix("0").trim_suffix("0").trim_suffix(".")
+
+func _site_offer(skilled: bool) -> Dictionary:
+	var p := dialogue.progress
+	var best := p.site_best[int(skilled)]
+	var available := clampf(840-dialogue.minutes_of_day,0.,240.)
+	var base := p.site_pay(skilled,0)
+	var costs := ["≥ 80","−%d"%p.SITE_STAMINA,"−%d"%p.PHYSICAL_HYGIENE,"最多 −"+_points(p.food_cost(available))]
+	return {"base":base,"bonus":p.site_pay(skilled,1)-base,"costs":costs,
+		"record":{"pay":p.site_pay(skilled,best.x),"minutes":best.y} if best.y>0 else {},
+		"requirement":"木工 / 瓦工" if skilled else "零基础 · 每车 2 组",
+		"reason":_shift_blocker(skilled,false),"auto_reason":_shift_blocker(skilled,true)}
+
+func _can_start_shift(skilled: bool, automatic := false) -> bool:
+	return shift==null and dialogue.site_panel.visible and dialogue.progress.site_day==dialogue.day and _shift_blocker(skilled,automatic).is_empty()
+
+func _auto_shift(skilled: bool) -> void:
+	if not _can_start_shift(skilled,true): return
+	# Automatic work is a single transaction at the gate. Leave the world and camera untouched.
+	var best := dialogue.progress.site_best[int(skilled)]
+	dialogue.dismiss()
+	_pay_shift(skilled,best.x,best.y,true)
+
+func _start_shift(skilled: bool) -> void:
+	if not _can_start_shift(skilled): return
+	dialogue.dismiss()
+	hud.hide()
+	pack_before_shift = actor.backpack_root.visible
+	actor.backpack_root.hide()
+	shift = Shift.new()
+	work_layer.add_child(shift)
+	shift.settled.connect(_settle_shift)
+	if not skilled:
+		rented_shared_bike = false
+		actor.set_ride_mode(Actor.RideMode.FOOT)
+		shift.yard = work_yard
+		# The cart course uses metre-based stops, grips and camera paths.
+		scale = Vector3.ONE
+		actor.scale = Vector3.ONE
+		work_yard.enter(actor,camera)
+		_update_zone_culling(true)
+	shift.start(skilled,minf(60,(840-dialogue.minutes_of_day)/4))
+
+func _settle_shift(skilled: bool, count: int, minutes: int) -> void:
+	actor.backpack_root.visible = pack_before_shift
+	if not skilled:
+		work_yard.leave()
+		scale = Layout.CITY_SCALE
+		actor.scale = Vector3.ONE / Layout.CITY_SCALE
+		_update_view()
+	shift = null
+	hud.show()
+	if minutes==0: return
+	_pay_shift(skilled,count,minutes,false)
+
+func _pay_shift(skilled: bool, count: int, minutes: int, automatic: bool) -> void:
+	var d := dialogue
+	var p := d.progress
+	var duration := minf(minutes,840-d.minutes_of_day)
+	var pay := p.site_pay(skilled,count)
+	var base := p.site_pay(skilled,0)
+	var before := Vector4(p.health,stamina,p.hygiene,hunger)
+	stamina = maxf(0,stamina-p.SITE_STAMINA)
+	stamina_exhausted = stamina<=0
+	d.advance_minutes(duration)
+	p.site_shifts += 1
+	p.work(d,{"pay":pay,"minutes":ceili(duration),"physical":true})
+	d.cash += pay
+	var result := "%s%s　·　工资 +¥%d（保底 %d + %d 组奖励 %d）\n用时 %s 分钟，收工 %s" % [
+		"自动打工 · " if automatic else "", "技能工" if skilled else "搬砖小工",pay,base,count,pay-base,_points(duration),d.time_text()]
+	if not automatic and p.remember_shift(skilled,count,ceili(duration)):
+		result += "  ·  新纪录，已可自动打工"
+	if not skilled:
+		p.labor_shifts += 1
+		if p.labor_shifts==6: result += "  ·  已解锁木工 / 瓦工！"
+	_sync_vitals_ui()
+	var loss := before-Vector4(p.health,stamina,p.hygiene,hunger)
+	result += "\n体能 −%s　饱食度 −%s　整洁 −%s"%[_points(loss.y),_points(loss.w),_points(loss.z)]
+	if loss.x>0: result += "　健康 −"+_points(loss.x)
+	d._add_note("第%d天  工地日结  "%d.day+result)
+	d._show_balance()
+	if p.sick():
+		_admit()
+		return
+	d.service("日结工资","客运站工地",result)
+	d._option("返回打工面板",_site_menu.bind(true,skilled))
+	d._option("离开",d.dismiss)
+	d._focus_first()
+
+func _admit() -> void:
+	var d := dialogue
+	d.dismiss()
+	hud.minimap.set_expanded(false)
+	d.admitted = true
+	d.service("兴华医院","急诊","健康低于 80，暂时不能参加其他活动。前往医院治疗并留院休息 24 小时，住院期间提供餐食。")
+	d._option("前往医院并住院一天",_treatment)
+	d._focus_first()
+
+func _treatment() -> void:
+	var d := dialogue
+	if not d.admitted: return
+	d.admitted = false
+	d.dismiss()
+	ground_point = Layout.HOSPITAL
+	actor.set_ride_mode(Actor.RideMode.FOOT)
+	rented_shared_bike = false
+	hunger = 100
+	_sync_vitals_ui()
+	d.advance_minutes(1440)
+	d.progress.health = 100
+	d.progress.wash()
+	hunger = 80
+	stamina = _current_max_stamina()
+	stamina_exhausted = false
+	_sync_vitals_ui()
+	_update_view()
+	d._add_note("第%d天  已在兴华医院留院一天，健康恢复。"%d.day)
+	hud.show_toast("已出院  ·  休息 24 小时，健康恢复至 100")

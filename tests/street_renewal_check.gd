@@ -72,8 +72,8 @@ func _run() -> void:
 			indoor_count += 1
 		elif resident.get_parent() == fair:
 			outdoor_count += 1
-	check(indoor_count == 13 and outdoor_count == 2, "hall staff, visitors and outdoor recruiters registered")
-	check(game.life.residents.size()-indoor_count-outdoor_count == 11,"scheduled workers and guard")
+	check(indoor_count == 13 and outdoor_count == 6, "hall staff, visitors and outdoor recruiters registered")
+	check(game.life.residents.size()-indoor_count-outdoor_count == 33,"scheduled workers and guard")
 	var moving := true
 	for npc: NPC in game.life.residents + game.life.clerks:
 		npc.work(1)
@@ -271,8 +271,14 @@ func _run() -> void:
 		"one row per friend without duplicates")
 	d.dismiss()
 	d.cash = 50
+	d.set_hour_for_test(17.99)
+	for x: float in Layout.RIVER_STALL_X.values():
+		check(game._static_ground_clear(Vector2(x,Layout.NIGHT_ROW_Z),.21),"fruit pitch clear before opening")
+	d.set_hour_for_test(18)
 	for key in Layout.RIVER_STALL_X:
-		game.ground_point = Vector2(Layout.RIVER_STALL_X[key],13.18)
+		var pitch := Vector2(Layout.RIVER_STALL_X[key],Layout.NIGHT_ROW_Z)
+		check(game.clerks_by_name[key].visible and game.market.blocks(pitch,.21),key+" open")
+		game.ground_point = pitch+Vector2(0,1.54)
 		game._update_view()
 		game._try_talk()
 		check(d.contact_key==key and d.is_open() and game._static_ground_clear(game.ground_point,.21),key+" accessible")
@@ -282,7 +288,7 @@ func _run() -> void:
 		check(d.purchases.has(item[0]) and d.item_prices[item[0]]==item[2] and d.cash==cash_before-item[2],key+" fruit purchase")
 		d.dismiss()
 	d.set_hour_for_test(22)
-	check(not game.clerks_by_name.RiverCitrus.visible and not game.clerks_by_name.RiverOrchard.visible,"stalls closed")
+	check(not game.market.visible and not game.clerks_by_name.RiverCitrus.visible and not game.clerks_by_name.RiverOrchard.visible,"stalls closed")
 	check(game.life.terrace_guests.size()==6 and game.life.terrace_guests.keys().all(func(n):return n.visible),
 		"evening guests seated")
 	for key: String in ["StarlightBarista","StarlightClerk","StarlightGrill"]:

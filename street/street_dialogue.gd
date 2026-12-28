@@ -5,27 +5,45 @@ const People = preload("res://street/street_interactions.gd")
 const Typeface = preload("res://scripts/typeface.gd")
 const QIAO_OVERNIGHT_PICTURE = preload("res://street/cutscenes/qiao-ya-overnight-v5.png")
 
+signal map_requested
+signal rested
+var progress := preload("player_progress.gd").new()
+var panel := preload("player_panel.gd").new()
+var stall_panel := preload("stall_panel.gd").new()
+var recruitment_panel := preload("recruitment_panel.gd").new()
+var site_panel := preload("site_panel.gd").new()
+var shortcuts := HBoxContainer.new()
+var panel_title: Label
+var stamp := preload("mindset_stamp.gd").new()
+var preview := preload("outfit_preview.gd").new()
+var outfit_icons := preload("outfit_icons.gd").new()
+var clothing_shop := preload("clothing_shop.gd").new()
+var fitting := VBoxContainer.new()
+var selected_item := ""
+const Icons = preload("player_icons.gd")
+
 signal talk_requested
 signal dialogue_closed
 signal time_changed(day: int, period: int)
-signal outfit_changed(shirt: Color, pants: Color)
+signal outfit_changed(slot: String, spec: Dictionary)
 signal food_eaten(item_name: String, restore: float)
 signal hunger_shifted(delta_hunger: float)
 
-const PAPER := Color("#192924")
-const INK := Color("#f6f2df")
-const MUTED := Color("#b2c3b7")
-const ACCENT := Color("#f8c780")
-const BORDER := Color("#40554c")
-const BAG_MAX_SIZE := Vector2(674, 594)
+const PAPER := Color("#10100f")
+const INK := Color("#ffffff")
+const MUTED := Color("#c9c6bf")
+const ACCENT := Color("#ffda69")
+const BORDER := Color("#474541")
+const BAG_MAX_SIZE := Vector2(972, 708)
 const BAG_SCREEN_MARGIN := 24.0
-const STARTING_CASH := 1500
+const STARTING_CASH := 1000
 const PERIOD_NAMES: Array[String] = ["上午", "下午", "傍晚", "夜晚"]
 
+var voice := AudioStreamPlayer.new()
 var cash := STARTING_CASH
 var day := 1
-var period := 1 # 0=上午, 1=下午, 2=傍晚, 3=夜晚
-var minutes_of_day := 14.0 * 60.0 # Starts at 14:00 (Day 1 afternoon)
+var period := 0
+var minutes_of_day := 8.0 * 60.0
 
 var purchases: Dictionary[String, int] = {"便携面包": 2, "矿泉水": 1}
 var item_prices: Dictionary[String, int] = {}
@@ -33,8 +51,12 @@ var item_tags: Dictionary[String, String] = {"便携面包": "food", "矿泉水"
 var current_hunger_display := 80.0
 var current_max_stamina_display := 105.0
 var owned_outfits: Dictionary[String, Dictionary] = {}
-var worn_outfit := ""
-var notes: Array[String] = []
+const Clothing = preload("player_clothing.gd")
+var clothing_slot := "上衣"
+var worn := {"上衣":"","裤子":"旧长裤","鞋子":"旧皮鞋"}
+var worn_outfit: String:
+	get: return worn["上衣"]
+var notes: Array[String] = ["带着 1000 元来到兴华。东巷住宿可日租或月租，建设北路工地 08:00—14:00 招工，门口有 12 元盒饭。按 M 查看地图。"]
 
 # Player attribute hooks (for future cooking / trucking / software startup loops)
 var cooking_level := 0
@@ -68,6 +90,7 @@ var shen_dinner_done := false
 
 var person: Dictionary = {}
 var transitioning := false
+var admitted := false
 var qiao_overnight_walk: Callable
 var rest_at_home: Callable
 var editing_cash := false
@@ -80,6 +103,8 @@ var fade_veil: ColorRect
 var fade_picture: TextureRect
 var fade_label: Label
 var dialogue: PanelContainer
+var entrance: Tween
+var paper_material := ShaderMaterial.new()
 var bag: PanelContainer
 var bag_scroll: ScrollContainer
 var portrait: TextureRect
@@ -103,9 +128,10 @@ var _bold_font := Typeface.at_weight(700)
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
-	theme = _make_theme()
+	theme = _interaction_theme()
 	prompt = _button("", talk_requested.emit)
 	prompt.focus_mode = FOCUS_NONE
+	prompt.theme = _interaction_theme()
 	add_child(prompt)
 	prompt.hide()
 
@@ -117,6 +143,21 @@ func _ready() -> void:
 	add_child(callout)
 	callout.hide()
 
+	shortcuts.theme = _interaction_theme()
+	shortcuts.add_theme_constant_override("separation",5)
+	add_child(shortcuts)
+	shortcuts.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
+	shortcuts.offset_left = -456
+	shortcuts.offset_right = -40
+	shortcuts.offset_top = 84
+	shortcuts.offset_bottom = 126
+	for entry in [["状态",open_status,"查看属性、升学、锻炼和生活需求"],["背包",toggle_bag,"物品与穿戴  B"],["地图",map_requested.emit,"展开地图  M"],["休息",end_day,"有住处可洗漱睡到 08:00，无住处露宿到明天 09:30"]]:
+		var button := _button(entry[0],entry[1])
+		button.size_flags_horizontal = SIZE_EXPAND_FILL
+		button.custom_minimum_size.y = 42
+		button.focus_mode = FOCUS_NONE
+		button.tooltip_text = entry[2]
+		shortcuts.add_child(button)
 	wallet = _button("", toggle_bag)
 	wallet.focus_mode = FOCUS_NONE
 	wallet.tooltip_text = "查看背包、穿搭与记事"
@@ -132,7 +173,7 @@ func _ready() -> void:
 	phone_button.name = "PhoneButton"
 	phone_button.focus_mode = FOCUS_NONE
 	phone_button.tooltip_text = "We信、找工作、租房、学习与网购"
-	phone_button.add_theme_stylebox_override("normal",_frame(Color("#23344e"),Color("#7284a8"),Vector2(14,6)))
+	phone_button.add_theme_stylebox_override("normal",_frame(Color("#222221"),Color("#56534d"),Vector2(14,6)))
 	add_child(phone_button)
 	phone_button.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
 	phone_button.offset_left = -146
@@ -141,23 +182,35 @@ func _ready() -> void:
 	phone_button.offset_bottom = 76
 
 	shade = ColorRect.new()
-	shade.color = Color(0.036, 0.066, 0.055, 0.44)
+	shade.color = Color(0.02, 0.02, 0.02, 0.36)
 	shade.mouse_filter = MOUSE_FILTER_STOP
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.hide()
 
 	_build_dialogue()
+	add_child(outfit_icons)
 	_build_bag()
+	add_child(clothing_shop)
+	clothing_shop.setup(self)
+	clothing_shop.fit_to_screen(size)
+	resized.connect(func(): clothing_shop.fit_to_screen(size))
 	phone = Phone.new()
 	phone.name = "StreetPhone"
 	add_child(phone)
 	shade.visibility_changed.connect(_sync_overlay)
 	shade.gui_input.connect(_outside_phone)
+	add_child(stall_panel)
+	stall_panel.closed.connect(dismiss)
+	add_child(recruitment_panel)
+	recruitment_panel.closed.connect(dismiss)
+	add_child(site_panel)
+	site_panel.closed.connect(dismiss)
 	_build_fade_veil()
 
 
 func _sync_overlay() -> void:
+	shortcuts.visible = not shade.visible
 	phone_button.visible = not shade.visible
 	wallet.visible = not shade.visible
 	if shade.visible:
@@ -170,7 +223,7 @@ func _sync_overlay() -> void:
 
 
 func toggle_phone() -> void:
-	if dialogue.visible or bag.visible or transitioning:
+	if stall_panel.visible or site_panel.visible or recruitment_panel.visible or dialogue.visible or bag.visible or clothing_shop.visible or transitioning:
 		return
 	if phone.visible:
 		dismiss()
@@ -186,7 +239,7 @@ func _outside_phone(event: InputEvent) -> void:
 
 
 func is_open() -> bool:
-	return dialogue.visible or bag.visible or phone.visible or transitioning
+	return stall_panel.visible or site_panel.visible or recruitment_panel.visible or dialogue.visible or bag.visible or clothing_shop.visible or phone.visible or transitioning
 
 
 func period_name() -> String:
@@ -218,16 +271,22 @@ func _sync_period_from_clock() -> bool:
 	return changed
 
 
-func advance_minutes(delta_minutes: float) -> void:
+func advance_minutes(delta_minutes: float, food_rate := 1.0) -> void:
 	if delta_minutes <= 0.0:
 		return
 	var prev_min := int(floorf(minutes_of_day))
-	minutes_of_day += delta_minutes
 	var day_changed := false
-	while minutes_of_day >= 1440.0:
-		minutes_of_day -= 1440.0
-		day += 1
-		day_changed = true
+	while delta_minutes > 0:
+		var span := minf(delta_minutes,1440.0-minutes_of_day)
+		progress.elapse(current_hunger_display,span,food_rate)
+		current_hunger_display = maxf(0,current_hunger_display-progress.food_cost(span)*food_rate)
+		hunger_shifted.emit(-progress.food_cost(span)*food_rate)
+		minutes_of_day += span
+		delta_minutes -= span
+		if minutes_of_day >= 1440.0:
+			minutes_of_day = 0
+			_new_day()
+			day_changed = true
 	var period_changed := _sync_period_from_clock()
 	if int(floorf(minutes_of_day)) != prev_min or day_changed or period_changed:
 		_show_balance()
@@ -244,24 +303,12 @@ func set_hour_for_test(target_hour: float, target_minute: float = 0.0) -> void:
 
 func advance_period(steps: int = 1) -> void:
 	for _i in range(steps):
-		period += 1
-		if period >= PERIOD_NAMES.size():
-			period = 0
-			day += 1
-	var period_hours: Array[float] = [9.5, 14.0, 18.0, 21.0]
-	minutes_of_day = period_hours[clampi(period, 0, period_hours.size() - 1)] * 60.0
-	_show_balance()
-	hunger_shifted.emit(-14.0 * float(steps))
-	time_changed.emit(day, period)
+		var target: float = [840,1080,1260,2010][period]
+		advance_minutes(target-minutes_of_day)
 
 
 func advance_to_next_morning() -> void:
-	day += 1
-	period = 0
-	minutes_of_day = 9.5 * 60.0
-	_show_balance()
-	hunger_shifted.emit(-26.0)
-	time_changed.emit(day, period)
+	advance_minutes(1440.0-minutes_of_day+570.0)
 
 
 func sync_vitals_display(hunger_val: float, max_stam_val: float) -> void:
@@ -269,22 +316,11 @@ func sync_vitals_display(hunger_val: float, max_stam_val: float) -> void:
 	current_max_stamina_display = max_stam_val
 
 
-static func hunger_restore_for(item_name: String, tag: String, price: int = 10) -> float:
-	if tag == "drink":
-		if item_name.contains("奶茶") or item_name.contains("芒芒") or item_name.contains("四季春"):
-			return 16.0
-		return 10.0
-	if item_name.contains("火锅") or item_name.contains("全鸡") or item_name.contains("单人餐") or item_name.contains("盖饭") or item_name.contains("水饺"):
-		return 48.0
-	if item_name.contains("板面") or item_name.contains("拌面") or item_name.contains("炒粉"):
-		return 42.0
-	if item_name.contains("烤羊肉串") or item_name.contains("煎饼") or item_name.contains("炸串") or item_name.contains("圣代"):
-		return 28.0
-	if item_name.contains("面包") or item_name.contains("玉米") or item_name.contains("红薯") or item_name.contains("鸡块"):
-		return 22.0
-	if item_name.contains("卤蛋") or item_name.contains("甜筒") or item_name.contains("黄瓜"):
-		return 15.0
-	return clampf(14.0 + float(price) * 1.4, 15.0, 52.0)
+static func hunger_restore_for(item_name: String, tag: String, _price: int = 10) -> float:
+	if tag == "drink": return 5.0
+	for staple in ["饭","板面","拌面","拉面","泡面","杯面","炒粉","水饺","凉皮","煎饼","鸡蛋灌饼","手抓饼","三明治","面包","吐司","可颂","海盐卷","套餐","单人餐","全鸡","锅","双人席"]:
+		if item_name.contains(staple): return 30.0
+	return 10.0
 
 
 static func is_open_at_hour(hour: float, open_h: float, close_h: float) -> bool:
@@ -302,10 +338,11 @@ func is_profile_open(profile: Dictionary) -> bool:
 	return is_open_at_hour(hour_of_day(), float(profile.open_hour), float(profile.close_hour))
 
 
-func show_prompt(who: String, screen_point: Vector2 = Vector2.ZERO, custom_text: String = "") -> void:
+func show_prompt(who: String, screen_point: Vector2 = Vector2.ZERO, custom_text: String = "", tint: Color = Color.WHITE) -> void:
 	if (who.is_empty() and custom_text.is_empty()) or is_open():
 		prompt.hide()
 		return
+	prompt.self_modulate = tint
 	prompt.text = custom_text if not custom_text.is_empty() else "E    与%s交谈" % who
 	prompt.size = prompt.get_combined_minimum_size()
 	var left := clampf(screen_point.x - prompt.size.x * 0.5, 12.0, size.x - prompt.size.x - 12.0)
@@ -324,7 +361,15 @@ func show_callout(message: String, screen_point: Vector2 = Vector2.ZERO) -> void
 	callout.show()
 
 
+func service(title: String, place: String, message: String) -> void:
+	talk_to({"name":title,"place":place,"id":"service","hello":message})
+	_clear_options()
+	line.text = message
+
 func talk_to(profile: Dictionary) -> void:
+	stall_panel.hide()
+	recruitment_panel.hide()
+	site_panel.hide()
 	phone.hide()
 	person = profile
 	contact_key = ""
@@ -344,15 +389,25 @@ func talk_to(profile: Dictionary) -> void:
 		location.text = place_text
 	balance.visible = true
 	bag.hide()
+	clothing_shop.hide()
 	prompt.hide()
 	wallet.hide()
 	shade.show()
 	dialogue.show()
 	_show_balance()
+	if progress.hygiene < 60 and person.id!="service":
+		friend_button.hide()
+		_clear_options()
+		line.text = "（对方皱了皱鼻子，往后退了一步。）身上全是汗味，回住处洗个澡、换身衣服再来聊吧。"
+		if person.has("items") and is_profile_open(person):
+			_option("只买东西",_generic_show_menu)
+		_option("离开",dismiss)
+		return
 	_enter_npc_dialogue()
 
 
 func can_add_friend(key: String) -> bool:
+	if progress.hygiene<60: return false
 	if not People.PEOPLE.has(key):
 		return false
 	match key:
@@ -387,12 +442,16 @@ func _add_contact() -> void:
 
 
 func dismiss() -> void:
-	if transitioning:
+	if transitioning or admitted:
 		return
-	var had_dialogue := dialogue.visible
+	var had_dialogue := dialogue.visible or clothing_shop.visible or stall_panel.visible or site_panel.visible or recruitment_panel.visible
+	stall_panel.hide()
+	recruitment_panel.hide()
+	site_panel.hide()
 	editing_cash = false
 	phone.hide()
 	dialogue.hide()
+	clothing_shop.hide()
 	bag.hide()
 	shade.hide()
 	wallet.show()
@@ -402,8 +461,36 @@ func dismiss() -> void:
 		dialogue_closed.emit()
 
 
+func _new_day() -> void:
+	progress.settle(self)
+	day += 1
+	if transitioning:
+		fade_label.text = progress.report
+
+func end_day() -> void:
+	if is_open(): return
+	var rental := phone.rental
+	if rental.active() or not rental.owned.is_empty():
+		if rest_at_home.is_valid():
+			var i: int = rental.unit if rental.active() else rental.owned[0]
+			rest_at_home.call(rental.ROOMS[i].door)
+		return
+	_fade_transition("露宿一夜，没法洗澡换衣……",func():
+		advance_to_next_morning()
+		rested.emit()
+	)
+
+func open_status(tab := 5) -> void:
+	if is_open(): return
+	bag_tab = tab
+	_open_panel()
+
 func toggle_bag() -> void:
-	if dialogue.visible or phone.visible or transitioning:
+	if bag_tab>=5: bag_tab = 0
+	_open_panel()
+
+func _open_panel() -> void:
+	if stall_panel.visible or site_panel.visible or recruitment_panel.visible or dialogue.visible or clothing_shop.visible or phone.visible or transitioning:
 		return
 	if bag.visible:
 		dismiss()
@@ -417,21 +504,40 @@ func toggle_bag() -> void:
 	bag.show()
 
 
+func _animate_dialogue() -> void:
+	if entrance:
+		entrance.kill()
+	if not dialogue.visible:
+		shade.modulate.a = 1.0
+		return
+	dialogue.offset_top = 4
+	dialogue.offset_bottom = 496
+	shade.modulate.a = 0.0
+	entrance = create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	entrance.tween_property(dialogue, "offset_top", -536.0, 0.36)
+	entrance.tween_property(dialogue, "offset_bottom", -44.0, 0.36)
+	entrance.tween_property(shade, "modulate:a", 1.0, 0.28)
+
+
 func _build_dialogue() -> void:
 	dialogue = PanelContainer.new()
 	add_child(dialogue)
 	dialogue.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	dialogue.offset_left = -504
 	dialogue.offset_right = 504
-	dialogue.offset_top = -524
-	dialogue.offset_bottom = -32
+	dialogue.offset_top = -536
+	dialogue.offset_bottom = -44
 	dialogue.hide()
-
+	dialogue.visibility_changed.connect(_animate_dialogue)
+	add_child(voice)
+	dialogue.hidden.connect(voice.stop)
+	dialogue.theme = _interaction_theme()
+	_paper_frame(dialogue,paper_material)
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation", 24)
 	dialogue.add_child(columns)
 	portrait = TextureRect.new()
-	portrait.custom_minimum_size = Vector2(256, 356)
+	portrait.custom_minimum_size = Vector2(256, 336)
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	portrait.mouse_filter = MOUSE_FILTER_IGNORE
@@ -443,10 +549,10 @@ func _build_dialogue() -> void:
 	columns.add_child(body)
 	var heading := HBoxContainer.new()
 	body.add_child(heading)
-	speaker = _label("", 28, INK, true)
+	speaker = _label("", 28, Color.WHITE, true)
 	speaker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_child(speaker)
-	balance = _label("", 15, ACCENT)
+	balance = _label("", 15, Color("#ffda69"))
 	heading.add_child(balance)
 	heading.add_theme_constant_override("separation",12)
 	friend_button = _button("＋ 加好友",_add_contact)
@@ -454,7 +560,7 @@ func _build_dialogue() -> void:
 	var close := _button("结束",dismiss)
 	heading.add_child(close)
 	_show_balance()
-	location = _label("", 14, MUTED)
+	location = _label("", 14, Color("#c9c6bf"))
 	body.add_child(location)
 
 	body.add_child(HSeparator.new())
@@ -464,7 +570,7 @@ func _build_dialogue() -> void:
 	text_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	body.add_child(text_scroll)
 
-	line = _label("", 20, INK)
+	line = _label("", 20, Color.WHITE)
 	line.add_theme_constant_override("line_spacing",5)
 	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -480,12 +586,36 @@ func _build_dialogue() -> void:
 	choices.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	choices.add_theme_constant_override("separation", 6)
 	choice_scroll.add_child(choices)
-	body.add_child(_label("↑↓ 选择    Enter 确认    Esc 关闭", 13, MUTED))
+	body.add_child(_label("↑↓ 选择    Enter 确认    Esc 关闭", 13, Color("#c9c6bf")))
 
+
+func _paper_frame(surface: PanelContainer, paper_shader: ShaderMaterial) -> void:
+	var padding := Vector2(39, 34)
+	var blank := StyleBoxEmpty.new()
+	blank.content_margin_left = padding.x
+	blank.content_margin_right = padding.x
+	blank.content_margin_top = padding.y
+	blank.content_margin_bottom = padding.y
+	surface.add_theme_stylebox_override("panel", blank)
+	var backing := Control.new()
+	backing.mouse_filter = MOUSE_FILTER_IGNORE
+	surface.add_child(backing)
+	var paper := ColorRect.new()
+	paper.mouse_filter = MOUSE_FILTER_IGNORE
+	backing.add_child(paper)
+	paper.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	paper.offset_left = -padding.x
+	paper.offset_top = -padding.y
+	paper.offset_right = padding.x
+	paper.offset_bottom = padding.y
+	paper_shader.shader = preload("res://street/dialogue_paper.gdshader")
+	paper.material = paper_shader
+	paper.resized.connect(func(): paper_shader.set_shader_parameter("extent", paper.size))
 
 func _build_bag() -> void:
 	bag = PanelContainer.new()
 	add_child(bag)
+	_paper_frame(bag,ShaderMaterial.new())
 	bag.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	resized.connect(_fit_bag_to_screen)
 	_fit_bag_to_screen()
@@ -497,15 +627,19 @@ func _build_bag() -> void:
 	var heading := HBoxContainer.new()
 	layout.add_child(heading)
 	var title := _label("随身背包", 27, INK, true)
+	panel_title = title
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_child(title)
+	stamp.custom_minimum_size = Vector2(164,50)
+	stamp.tooltip_text = "当前心态"
+	heading.add_child(stamp)
 	var close_button := _button("关闭", dismiss)
 	close_button.tooltip_text = "Esc / B"
 	heading.add_child(close_button)
 	bag_tabs = HBoxContainer.new()
 	bag_tabs.add_theme_constant_override("separation",8)
 	layout.add_child(bag_tabs)
-	var tabs := ["物品", "衣橱", "技能", "记事", "时间"]
+	var tabs := ["物品", "衣橱", "技能", "记事", "时间","属性","升学","锻炼","生活需求"]
 	for i in tabs.size():
 		var button := _button(tabs[i], _switch_tab.bind(i))
 		button.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -517,7 +651,23 @@ func _build_bag() -> void:
 	bag_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	bag_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	bag_scroll.follow_focus = true
-	layout.add_child(bag_scroll)
+	var split := HBoxContainer.new()
+	split.size_flags_vertical = SIZE_EXPAND_FILL
+	split.add_theme_constant_override("separation",24)
+	layout.add_child(split)
+	split.add_child(fitting)
+	fitting.custom_minimum_size.x = 278
+	var stage := PanelContainer.new()
+	stage.size_flags_vertical = SIZE_EXPAND_FILL
+	stage.add_theme_stylebox_override("panel",_frame(Color("#242321"),BORDER,Vector2(6,4)))
+	fitting.add_child(stage)
+	stage.add_child(preview)
+	outfit_changed.connect(preview.model.equip_piece)
+	var hint := _label("‹    拖动旋转    ›",15,MUTED)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	fitting.add_child(hint)
+	bag_scroll.size_flags_horizontal = SIZE_EXPAND_FILL
+	split.add_child(bag_scroll)
 	bag_body = VBoxContainer.new()
 	bag_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bag_body.add_theme_constant_override("separation", 8)
@@ -554,6 +704,7 @@ func _build_fade_veil() -> void:
 
 
 func _switch_tab(index: int) -> void:
+	selected_item = worn_outfit if index==1 else ""
 	bag_tab = index
 	bag_scroll.scroll_vertical = 0
 	_rebuild_bag_contents()
@@ -561,7 +712,7 @@ func _switch_tab(index: int) -> void:
 
 func _bag_card() -> HBoxContainer:
 	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel",_frame(Color("#22372f"),BORDER,Vector2(16,13)))
+	card.add_theme_stylebox_override("panel",_frame(Color("#212120"),BORDER,Vector2(16,13)))
 	bag_body.add_child(card)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation",16)
@@ -573,10 +724,15 @@ func _rebuild_bag_contents() -> void:
 	for child in bag_body.get_children():
 		bag_body.remove_child(child)
 		child.queue_free()
+	fitting.visible = bag_tab in [0,1]
+	stamp.visible = bag_tab>=5
+	stamp.title = progress.STAGES[progress.stage(self)]
+	panel_title.text = "角色状态" if bag_tab>=5 else "随身背包"
 	for i in bag_tabs.get_child_count():
 		var button := bag_tabs.get_child(i) as Button
+		button.visible = (i>=5)==(bag_tab>=5)
 		button.add_theme_color_override("font_color",ACCENT if i == bag_tab else MUTED)
-		button.add_theme_stylebox_override("normal",_frame(Color("#394f3f") if i==bag_tab else PAPER,
+		button.add_theme_stylebox_override("normal",_frame(Color("#393325") if i==bag_tab else PAPER,
 			ACCENT if i==bag_tab else BORDER,Vector2(10,6)))
 	var header := HFlowContainer.new()
 	header.add_theme_constant_override("h_separation", 8)
@@ -608,10 +764,9 @@ func _rebuild_bag_contents() -> void:
 		header.add_child(cash_btn)
 	else:
 		header.add_child(_label("¥ %d" % cash,20,ACCENT,true))
-	_add_bag_text("饱食 %d / 100       体力上限 %d       穿着   %s" % [
-		roundi(current_hunger_display),roundi(current_max_stamina_display),
-		worn_outfit if not worn_outfit.is_empty() else "自带旧衣"],15,MUTED)
-	bag_body.add_child(HSeparator.new())
+	if bag_tab>=5:
+		panel.draw(self,bag_tab)
+		return
 	match bag_tab:
 		0,1: _bag_items()
 		2:
@@ -633,47 +788,133 @@ func _rebuild_bag_contents() -> void:
 		4: _bag_time()
 
 
+func _open_jobs() -> void:
+	dismiss()
+	toggle_phone()
+	phone.show_tab(Phone.Section.JOBS)
+
+func _toggle_gear(item: String) -> void:
+	progress.gear = "" if progress.gear==item else item
+	_rebuild_bag_contents()
+
+func _wash(item: String) -> void:
+	progress.dirty[item] = 0
+	advance_minutes(30)
+	_rebuild_bag_contents()
+
 func _study_on_phone() -> void:
 	dismiss()
 	toggle_phone()
 	phone.show_tab(Phone.Section.STUDY)
 
 
+func _item_icon(item: String, tag: String) -> Texture2D:
+	if tag=="outfit":
+		var spec: Dictionary = owned_outfits.get(item,{})
+		var default_idx := Clothing.DEFAULTS.find(item)
+		var slot: String = String(spec.get("slot",Clothing.SLOTS[default_idx] if default_idx>=0 else clothing_slot))
+		return outfit_icons.icon_for(slot,spec)
+	for stock in Phone.Store.STOCK.values():
+		for product in stock:
+			if product[0]==item: return product[6]
+	if item=="便携面包": return Icons.icon("bread")
+	if item=="矿泉水": return Icons.icon("water")
+	return Icons.icon(tag)
+
+func _select_item(item: String) -> void:
+	selected_item = item
+	if bag_tab==1 and item!=worn[clothing_slot]:
+		_equip_outfit(item)
+	_rebuild_bag_contents()
+
+func _show_clothing(slot: String) -> void:
+	clothing_slot = slot
+	_rebuild_bag_contents()
+
 func _bag_items() -> void:
-	var count_rows := 0
-	for item_name: String in purchases:
-		var count: int = purchases[item_name]
-		var tag := String(item_tags.get(item_name,""))
-		if count <= 0 or (tag=="outfit") != (bag_tab==1):
-			continue
-		count_rows += 1
-		var row := _bag_card()
-		var info := VBoxContainer.new()
-		info.size_flags_horizontal = SIZE_EXPAND_FILL
-		row.add_child(info)
-		var name_label := _label(item_name,19,INK,true)
-		name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		name_label.tooltip_text = item_name
-		info.add_child(name_label)
-		var detail := "随身物品"
-		var action: Button
-		if tag=="outfit":
-			var equipped := worn_outfit==item_name
-			detail = "服饰"
-			action = _button("已穿戴" if equipped else "穿上",_equip_outfit_from_bag.bind(item_name))
-			action.disabled = equipped
+	var wardrobe := bag_tab==1
+	var items: Array[String] = []
+	if wardrobe:
+		items.append(Clothing.DEFAULTS[Clothing.SLOTS.find(clothing_slot)])
+	for item: String in purchases:
+		if purchases[item]<=0: continue
+		if wardrobe:
+			if owned_outfits.get(item,{}).get("slot","")==clothing_slot: items.append(item)
+		elif item_tags.get(item,"")!="outfit":
+			items.append(item)
+	if wardrobe:
+		selected_item = worn[clothing_slot]
+		var tabs := HBoxContainer.new()
+		tabs.add_theme_constant_override("separation",8)
+		bag_body.add_child(tabs)
+		for slot in Clothing.SLOTS:
+			var tab := _button(slot,_show_clothing.bind(slot))
+			tab.size_flags_horizontal = SIZE_EXPAND_FILL
+			tab.tooltip_text = worn[slot] if worn[slot] else "自带旧衣"
+			if slot==clothing_slot: tab.add_theme_color_override("font_color",ACCENT)
+			tabs.add_child(tab)
+	else:
+		if selected_item not in items: selected_item = items.front() if items else ""
+		_add_bag_text("穿着   %s  ·  %s  ·  %s" % [worn_outfit if worn_outfit else "自带旧衣",worn["裤子"],worn["鞋子"]],16,MUTED)
+		_add_bag_text("装备   %s      出行   %s" % [progress.gear if progress.gear else "未佩戴",progress.VEHICLES[progress.vehicle]],16,MUTED)
+	if items:
+		var detail := _bag_card()
+		var item := selected_item
+		var tag: String = "outfit" if wardrobe else item_tags.get(item,"")
+		var title := _label(item if item else "自带旧衣",18,INK,true)
+		title.size_flags_horizontal = SIZE_EXPAND_FILL
+		title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		detail.add_child(title)
+		if wardrobe:
+			var days: int = progress.dirty.get(item,0)
+			detail.add_child(_label("已穿 %d 天" % days,15,MUTED))
+			if days: detail.add_child(_button("洗衣 30 分钟",_wash.bind(item)))
+			detail.add_child(_label("已穿戴",16,ACCENT))
 		elif tag in ["food","drink"]:
-			var restore := hunger_restore_for(item_name,tag,item_prices.get(item_name,10))
-			detail = "%s    ·    饱食 +%d" % ["饮品" if tag=="drink" else "食物",roundi(restore)]
-			action = _button("饮用" if tag=="drink" else "食用",_eat_item_from_bag.bind(item_name,tag,restore))
-		info.add_child(_label(detail,15,MUTED))
-		row.add_child(_label("× %d" % count,17,ACCENT,true))
-		if action != null:
-			action.custom_minimum_size = Vector2(94,40)
-			action.size_flags_vertical = SIZE_SHRINK_CENTER
-			row.add_child(action)
-	if count_rows==0:
-		_add_bag_text("去金燕服饰挑件新衣吧。" if bag_tab==1 else "背包空了，去街边买点吃的吧。",16,MUTED)
+			var restore := hunger_restore_for(item,tag,item_prices.get(item,10))
+			detail.add_child(_label("饱食 +%d" % roundi(restore),16,ACCENT))
+			detail.add_child(_button("饮用" if tag=="drink" else "食用",_eat_item_from_bag.bind(item,tag,restore)))
+		elif tag in ["digital","phone","equipment"]:
+			detail.add_child(_button("卸下" if progress.gear==item else "装备",_toggle_gear.bind(item)))
+		else:
+			detail.add_child(_label("随身物品",16,MUTED))
+	else:
+		_add_bag_text("背包空了，去街边买点吃的吧。",16,MUTED)
+	var grid := HFlowContainer.new()
+	grid.add_theme_constant_override("h_separation",10)
+	grid.add_theme_constant_override("v_separation",10)
+	bag_body.add_child(grid)
+	for i in maxi(18,items.size()):
+		var slot := Button.new()
+		slot.custom_minimum_size = Vector2(88,88)
+		grid.add_child(slot)
+		var empty := i>=items.size()
+		var item := "" if empty else items[i]
+		var active := not empty and item==selected_item
+		var frame := _frame(Color("#302b20" if active else ("#171716" if empty else "#232322")),ACCENT if active else BORDER,Vector2.ZERO)
+		frame.set_corner_radius_all(3)
+		frame.set_border_width_all(2 if active else 1)
+		slot.add_theme_stylebox_override("disabled" if empty else "normal",frame)
+		slot.disabled = empty
+		if empty: continue
+		slot.tooltip_text = (item if item else "自带旧衣")+(" · 点击换装" if wardrobe else "")
+		slot.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+		slot.pressed.connect(_select_item.bind(item))
+		var icon := TextureRect.new()
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.texture = _item_icon(item,"outfit" if wardrobe else item_tags.get(item,""))
+		icon.mouse_filter = MOUSE_FILTER_IGNORE
+		icon.position = Vector2(9,5) if wardrobe else Vector2(12,8)
+		icon.size = Vector2(70,60) if wardrobe else Vector2(64,64)
+		slot.add_child(icon)
+		var equipped: bool = item==worn[clothing_slot] if wardrobe else item==progress.gear
+		var badge := _label("已穿戴" if equipped and wardrobe else ("已装备" if equipped else "×%d" % purchases.get(item,1)),13,ACCENT if equipped else INK,true)
+		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		badge.position = Vector2(4,65)
+		badge.size = Vector2(78,18)
+		slot.add_child(badge)
+	if wardrobe: _add_bag_text("点击衣物即可换装，拖动左侧人物查看背面。",14,MUTED)
 
 
 func _bag_time() -> void:
@@ -739,11 +980,19 @@ func _equip_outfit_from_bag(item_name: String) -> void:
 
 
 func _equip_outfit(item_name: String) -> void:
-	if not owned_outfits.has(item_name):
-		return
-	worn_outfit = item_name
-	var colors: Dictionary = owned_outfits[item_name]
-	outfit_changed.emit(Color(String(colors.shirt)), Color(String(colors.pants)))
+	var index := Clothing.DEFAULTS.find(item_name)
+	if index<0 and not owned_outfits.has(item_name): return
+	var spec: Dictionary = owned_outfits.get(item_name,{})
+	var slot: String = Clothing.SLOTS[index] if index>=0 else spec.slot
+	worn[slot] = item_name
+	outfit_changed.emit(slot,spec)
+
+
+func outfit_specs() -> Dictionary:
+	var result := {}
+	for slot in worn:
+		if owned_outfits.has(worn[slot]): result[slot] = owned_outfits[worn[slot]]
+	return result
 
 
 func _add_note(text: String) -> void:
@@ -778,6 +1027,7 @@ func _fade_transition(caption: String, next_step: Callable, picture: Texture2D =
 	fade_label.modulate.a = 0.0
 	fade_veil.show()
 	var tween := create_tween()
+	var start_day := day
 	var fade_in := 0.36 if picture != null else 0.28
 	tween.tween_property(fade_veil, "color:a", 1.0, fade_in)
 	if picture != null:
@@ -790,6 +1040,10 @@ func _fade_transition(caption: String, next_step: Callable, picture: Texture2D =
 	tween.tween_interval(0.55)
 	tween.tween_callback(func() -> void:
 		next_step.call()
+		if day != start_day:
+			tween.pause()
+			await get_tree().create_timer(1.7).timeout
+			if tween.is_valid(): tween.play()
 	)
 	tween.tween_property(fade_label, "modulate:a", 0.0, 0.22)
 	tween.parallel().tween_property(fade_veil, "color:a", 0.0, 0.28)
@@ -832,12 +1086,15 @@ func _yang_entry() -> void:
 	_clear_options()
 	if yang_drinks == 0:
 		# First time: direct clerk line + menu immediately
-		line.text = "欢迎光临蜜雪冰城，想要点什么？"
+		_say("entry", "欢迎光临蜜雪冰城，想要点什么？")
 		_add_item_menu_options(_yang_after_buy)
 		_option("算了，先不买了", dismiss)
 		_focus_first()
 		return
-	line.text = "欢迎光临蜜雪冰城，想要点什么？" if yang_drinks < 3 else "来了？今天喝点啥？这会儿店里刚好没什么人。"
+	if yang_drinks < 3:
+		_say("entry", "欢迎光临蜜雪冰城，想要点什么？")
+	else:
+		_say("regular", "来了？今天喝点啥？这会儿店里刚好没什么人。")
 	_option("点饮料", _yang_show_menu)
 	if yang_drinks >= 3 and not yang_talked_jobs:
 		_option("“看着像大学生，假期回来兼职吗？”", _yang_stage1_part1)
@@ -854,7 +1111,7 @@ func _yang_entry() -> void:
 
 func _yang_show_menu() -> void:
 	_clear_options()
-	line.text = "欢迎光临蜜雪冰城，想要点什么？"
+	_say("entry", "欢迎光临蜜雪冰城，想要点什么？")
 	_add_item_menu_options(_yang_after_buy)
 	_option("返回", _yang_entry)
 	_focus_first()
@@ -865,7 +1122,7 @@ func _yang_after_buy(item: Array) -> void:
 	var price := int(item[2])
 	yang_drinks += 1
 	_clear_options()
-	line.text = "好的，%s一共 %d 块。拿好慢走。" % [item_name, price]
+	_say("buy_" + item_name, "好的，%s一共 %d 块。拿好慢走。" % [item_name, price])
 	if yang_drinks >= 3 and not yang_talked_jobs:
 		_option("“看着像大学生，假期回来兼职吗？”", _yang_stage1_part1)
 	_option("再点一杯", _yang_show_menu)
@@ -875,7 +1132,7 @@ func _yang_after_buy(item: Array) -> void:
 
 func _yang_stage1_part1() -> void:
 	_clear_options()
-	line.text = "“嗯呢，大三了，在家闲着也是闲着，出来干兼职了。我们学软件工程的，今年找工作可难了。”"
+	_say("stage1_part1", "“嗯呢，大三了，在家闲着也是闲着，出来干兼职了。我们学软件工程的，今年找工作可难了。”")
 	_option("“你们学软件的大学生找工作也难？”", _yang_stage1_part2)
 	_option("“行，那你先忙。”", dismiss)
 	_focus_first()
@@ -886,7 +1143,7 @@ func _yang_stage1_part2() -> void:
 	_refresh_friend_button()
 	_add_note("杨子文：省城一本软件工程大三，住兴华小区，假期在蜜雪冰城兼职，正为找工作发愁。")
 	_clear_options()
-	line.text = "“别提了，回家投了快两百份简历，一共也没接到几份面试。\n我爸妈就住后面兴华小区，天天在家念叨‘你一个重点本科怎么连班都上不了，不行回家考个事业编’。他们压根不懂现在外面行情什么样。”"
+	_say("stage1_part2", "“别提了，回家投了快两百份简历，一共也没接到几份面试。\n我爸妈就住后面兴华小区，天天在家念叨‘你一个重点本科怎么连班都上不了，不行回家考个事业编’。他们压根不懂现在外面行情什么样。”")
 	_option("“女朋友那边能理解吗？”", _yang_stage1_gf)
 	_option("“慢慢来吧，行情不好也不是你一个人的问题。”", _yang_stage1_end)
 	_focus_first()
@@ -895,7 +1152,7 @@ func _yang_stage1_part2() -> void:
 func _yang_stage1_gf() -> void:
 	yang_talked_gf = true
 	_clear_options()
-	line.text = "“前两天刚为这事拌了嘴。她家里催着定毕业后的去向，问我到底留省城还是回县城，我自己都没谱，也没法怪她。算了，不说这些了，你还要点别的吗？”"
+	_say("stage1_gf", "“前两天刚为这事拌了嘴。她家里催着定毕业后的去向，问我到底留省城还是回县城，我自己都没谱，也没法怪她。算了，不说这些了，你还要点别的吗？”")
 	_option("点饮料", _yang_show_menu)
 	_option("先走了", dismiss)
 	_focus_first()
@@ -903,14 +1160,14 @@ func _yang_stage1_gf() -> void:
 
 func _yang_stage1_end() -> void:
 	_clear_options()
-	line.text = "“谢了哥们，也就跟你顺嘴倒两句苦水，回家跟他们说半天也说不通。来，杯子拿好。”"
+	_say("stage1_end", "“谢了哥们，也就跟你顺嘴倒两句苦水，回家跟他们说半天也说不通。来，杯子拿好。”")
 	_option("离开", dismiss)
 	_focus_first()
 
 
 func _yang_casual_chat() -> void:
 	_clear_options()
-	line.text = "“昨天晚上又跟宿舍那俩哥们连麦写代码写到两点，我们平时自己捣鼓点小软件和小游戏。要是以后真有靠谱的门路，谁愿意老在这摇柠檬水啊。”"
+	_say("casual_chat", "“昨天晚上又跟宿舍那俩哥们连麦写代码写到两点，我们平时自己捣鼓点小软件和小游戏。要是以后真有靠谱的门路，谁愿意老在这摇柠檬水啊。”")
 	_option("点饮料", _yang_show_menu)
 	_option("离开", dismiss)
 	_focus_first()
@@ -918,9 +1175,10 @@ func _yang_casual_chat() -> void:
 
 func _yang_startup_trigger() -> void:
 	yang_startup_started = true
+	progress.grant(self,2)
 	_add_note("杨子文创业线已触发：约定拉上室友成立软件/游戏工作室。")
 	_clear_options()
-	line.text = "“你是认真的？……行！反正最差也就是回去考编，我今晚就给宿舍那俩写后端和做美术的哥们打电话，咱们把工作室搭起来干！”"
+	_say("startup_trigger", "“你是认真的？……行！反正最差也就是回去考编，我今晚就给宿舍那俩写后端和做美术的哥们打电话，咱们把工作室搭起来干！”")
 	_option("回头细聊", dismiss)
 	_focus_first()
 
@@ -932,13 +1190,13 @@ func _yang_startup_trigger() -> void:
 func _qiao_entry() -> void:
 	_clear_options()
 	if qiao_visits == 0:
-		line.text = "“玩不玩啊？快餐三百，包夜八百。”"
+		_say("entry", "“玩不玩啊？快餐三百，包夜八百。”")
 	elif qiao_gifted_pending:
-		line.text = "“怎么，喝完还站在外头？快餐三百，包夜八百，进来不？”"
+		_say("gifted", "“怎么，喝完还站在外头？快餐三百，包夜八百，进来不？”")
 	elif not qiao_story_told:
-		line.text = "“又来啦？快餐三百，包夜八百。”"
+		_say("return", "“又来啦？快餐三百，包夜八百。”")
 	else:
-		line.text = "“哟，今天又晃到东巷来了？快餐三百，包夜八百，或者站这儿歇会儿？”"
+		_say("friend", "“哟，今天又晃到东巷来了？快餐三百，包夜八百，或者站这儿歇会儿？”")
 
 	var drink_name := _find_first_drink_in_bag()
 	if qiao_visits >= 1 and not qiao_gifted_pending and not drink_name.is_empty():
@@ -961,7 +1219,7 @@ func _qiao_entry() -> void:
 
 func _qiao_decline_first() -> void:
 	_clear_options()
-	line.text = "“切，假正经。”"
+	_say("decline_first", "“切，假正经。”")
 	_option("离开", dismiss)
 	_focus_first()
 
@@ -972,7 +1230,7 @@ func _qiao_give_drink(drink_name: String) -> void:
 		return
 	qiao_gifted_pending = true
 	_clear_options()
-	line.text = "“哟？带给我的？不过说好还是不讲价啊。”"
+	_say("give_drink", "“哟？带给我的？不过说好还是不讲价啊。”")
 	var quick_btn := _option("快餐", _qiao_service.bind(300, false), "¥300")
 	quick_btn.disabled = cash < 300
 	var night_btn := _option("包夜", _qiao_service.bind(800, true), "¥800")
@@ -1020,14 +1278,14 @@ func _qiao_service(price: int, overnight: bool) -> void:
 			_add_note("乔雅提到：东巷头上最近总有几伙人神神秘秘的，不知道在做什么见不得人的事。")
 			dialogue.show()
 			_clear_options()
-			line.text = "（从屋里出来，她靠在街边墙根拧开饮料喝了一口）\n“我以前在县城念职高，小时候我爸妈就各过各的，我从小跟我爷住。前两年我爷没了，我就懒得上学了。之前去过奶茶店、饭馆端盘子，一个月给两千二还天天挨老板娘骂；后来去 KTV 陪酒，被那帮喝醉的社会哥折腾得胃出血……算了，还不如自己在东巷这边舒服。\n我跟你说，东巷头上最近总有几伙人神神秘秘的，不知道做些什么见不得人的事情呢。”"
+			_say("story", "（从屋里出来，她靠在街边墙根拧开饮料喝了一口）\n“我以前在县城念职高，小时候我爸妈就各过各的，我从小跟我爷住。前两年我爷没了，我就懒得上学了。之前去过奶茶店、饭馆端盘子，一个月给两千二还天天挨老板娘骂；后来去 KTV 陪酒，被那帮喝醉的社会哥折腾得胃出血……算了，还不如自己在东巷这边舒服。\n我跟你说，东巷头上最近总有几伙人神神秘秘的，不知道做些什么见不得人的事情呢。”")
 			_option("“你一个人住这儿也注意点安全。”", _qiao_after_story)
 			_option("先走了", dismiss)
 			_focus_first()
 		else:
 			dialogue.show()
 			_clear_options()
-			line.text = "“行啦，慢走啊。下次路过要是有顺手的冰饮料记得给我带一杯。”"
+			_say("farewell", "“行啦，慢走啊。下次路过要是有顺手的冰饮料记得给我带一杯。”")
 			_option("离开", dismiss)
 			_focus_first()
 	_fade_transition(caption, finish, picture)
@@ -1035,7 +1293,7 @@ func _qiao_service(price: int, overnight: bool) -> void:
 
 func _qiao_after_story() -> void:
 	_clear_options()
-	line.text = "“放心吧，这片儿谁有几斤几两我心里有数。走了啊，天也不早了。”"
+	_say("after_story", "“放心吧，这片儿谁有几斤几两我心里有数。走了啊，天也不早了。”")
 	_option("离开", dismiss)
 	_focus_first()
 
@@ -1046,10 +1304,10 @@ func _qiao_gossip_chat() -> void:
 		"“东巷北头老往电线杆上贴收二手空调小广告那个胖子，听人说私底下也在倒腾来路不明的电瓶车，你停车可得锁好。”",
 		"“其实我也在琢磨，攒点钱去市里学个美甲或者美容，搬出这黑屋子。以后找不找对象？算了吧，小地方嘴碎，我自己心里也过不去那道坎。先把眼前能挣到手的钱攒稳再说呗。”",
 	]
-	var text := gossips[qiao_gossip_idx % gossips.size()]
+	var index := qiao_gossip_idx % gossips.size()
 	qiao_gossip_idx += 1
 	_clear_options()
-	line.text = text
+	_say("gossip_%d" % index, gossips[index])
 	_option("返回", _qiao_entry)
 	_option("离开", dismiss)
 	_focus_first()
@@ -1125,11 +1383,11 @@ func _xu_service(price: int, overnight: bool) -> void:
 func _chen_entry() -> void:
 	_clear_options()
 	if chen_visits < 3:
-		line.text = "“来啦老弟！吃点啥？牛肉板面大碗十二，加肉加蛋十六，辣椒自己放，不够汤管加。”"
+		_say("entry", "“来啦老弟！吃点啥？牛肉板面大碗十二，加肉加蛋十六，辣椒自己放，不够汤管加。”")
 	elif period == 3 and not chen_drank:
-		line.text = "“哟，老弟这会儿还没睡？收摊前清静，要不要坐下来陪老哥喝两盅，吃盘卤牛肉？”"
+		_say("late", "“哟，老弟这会儿还没睡？收摊前清静，要不要坐下来陪老哥喝两盅，吃盘卤牛肉？”")
 	else:
-		line.text = "“又来吃面啦？坐！老样子还是加个卤蛋？”"
+		_say("regular", "“又来吃面啦？坐！老样子还是加个卤蛋？”")
 
 	_option("点面吃", _chen_show_menu)
 	if chen_visits >= 3 and not chen_backstory_told:
@@ -1148,7 +1406,7 @@ func _chen_entry() -> void:
 
 func _chen_show_menu() -> void:
 	_clear_options()
-	line.text = "“现下的面，挑一碗吧。”"
+	_say("show_menu", "“现下的面，挑一碗吧。”")
 	_add_item_menu_options(_chen_after_buy)
 	_option("返回", _chen_entry)
 	_focus_first()
@@ -1161,7 +1419,7 @@ func _chen_after_buy(item: Array) -> void:
 	var restore := hunger_restore_for(item_name, tag, price)
 	chen_visits += 1
 	_clear_options()
-	line.text = "“好嘞，%s收你 %d 块。趁热拌开吃，不够汤喊我一声。”" % [item_name, price]
+	_say("buy_" + item_name, "“好嘞，%s收你 %d 块。趁热拌开吃，不够汤喊我一声。”" % [item_name, price])
 	_option("坐下趁热吃掉（饱食 +%d）" % roundi(restore), func() -> void:
 		if purchases.get(item_name, 0) > 0:
 			purchases[item_name] = purchases[item_name] - 1
@@ -1186,14 +1444,14 @@ func _chen_backstory() -> void:
 	_refresh_friend_button()
 	_add_note("陈广林：当过兵、跑过大车、干过工地水电工，现在开牛肉板面馆。晚上收摊前可以找他喝酒聊天。")
 	_clear_options()
-	line.text = "“快八年了。年轻那会儿在部队待过，退伍后跑过几年大车，又去工地上干过水电。攒下这点钱回老家盘了这家面馆，图个踏实。\n哪天晚上收摊前你要有空，过来咱俩喝两盅。”"
+	_say("backstory", "“快八年了。年轻那会儿在部队待过，退伍后跑过几年大车，又去工地上干过水电。攒下这点钱回老家盘了这家面馆，图个踏实。\n哪天晚上收摊前你要有空，过来咱俩喝两盅。”")
 	_option("“行，找个晚上过来陪陈哥喝两杯。”", dismiss)
 	_focus_first()
 
 
 func _chen_day_hint() -> void:
 	_clear_options()
-	line.text = "“这会儿饭点忙，等晚上收摊人少了，你过来咱俩切盘卤牛肉慢慢聊。”"
+	_say("day_hint", "“这会儿饭点忙，等晚上收摊人少了，你过来咱俩切盘卤牛肉慢慢聊。”")
 	_option("返回", _chen_entry)
 	_option("离开", dismiss)
 	_focus_first()
@@ -1211,14 +1469,15 @@ func _chen_night_drinks() -> void:
 		_clear_options()
 		if not chen_drank:
 			chen_drank = true
+			progress.grant(self,0)
 			_refresh_friend_button()
 			cooking_level = maxi(1, cooking_level + 1)
 			_add_note("陈广林教了熬卤、炝锅和家常盖饭的门道（厨艺 Lv.%d）；以后学会开卡车还可以找他介绍拉长途的活。" % cooking_level)
-			line.text = "（陈广林给你满上一小杯，豪爽碰杯）\n“来，走一个！在外头混，甭管最后干大干小，得先有两样饿不死的真手艺——你老哥就是靠这把子的灶台功夫，要是你有心思学，老哥有机会也教你几招。熬卤、炝锅、做家常盖饭，你要想自己开火一顿饭三五块钱搞定，练精了以后开个小餐馆都没问题！”"
+			_say("night_drinks", "（陈广林给你满上一小杯，豪爽碰杯）\n“来，走一个！在外头混，甭管最后干大干小，得先有两样饿不死的真手艺——你老哥就是靠这把子的灶台功夫，要是你有心思学，老哥有机会也教你几招。熬卤、炝锅、做家常盖饭，你要想自己开火一顿饭三五块钱搞定，练精了以后开个小餐馆都没问题！”")
 			_option("“谢谢陈哥，改天真跟你好好学。”", _chen_mention_truck)
 		else:
 			cooking_level += 1
-			line.text = "“哈哈，火候比上次稳多了！炒菜就讲究个锅气，回头去东巷粮油店买袋米买桶油，自己在家练练手。”"
+			_say("cooking", "“哈哈，火候比上次稳多了！炒菜就讲究个锅气，回头去东巷粮油店买袋米买桶油，自己在家练练手。”")
 			_option("告辞回家", dismiss)
 		_focus_first()
 	)
@@ -1226,16 +1485,17 @@ func _chen_night_drinks() -> void:
 
 func _chen_mention_truck() -> void:
 	_clear_options()
-	line.text = "“对了，以后你要是有空去把大货车本考下来练熟了，跟我说一声。我当年跑车的老战友在物流园带车队，正缺踏实可靠的司机，拉长途挣得实在。”"
+	_say("mention_truck", "“对了，以后你要是有空去把大货车本考下来练熟了，跟我说一声。我当年跑车的老战友在物流园带车队，正缺踏实可靠的司机，拉长途挣得实在。”")
 	_option("“记下了陈哥，早点歇着。”", dismiss)
 	_focus_first()
 
 
 func _chen_truck_trigger() -> void:
 	chen_truck_job = true
+	progress.grant(self,1)
 	_add_note("陈广林已联系物流园老战友，正式介绍拉长途卡车的活。")
 	_clear_options()
-	line.text = "“好小子，真把大车本拿下来了！行，我这就给物流园老赵打电话，明早你直接过去跟车跑长途，老哥给你担保！”"
+	_say("truck_trigger", "“好小子，真把大车本拿下来了！行，我这就给物流园老赵打电话，明早你直接过去跟车跑长途，老哥给你担保！”")
 	_option("谢谢陈哥", dismiss)
 	_focus_first()
 
@@ -1247,9 +1507,9 @@ func _chen_truck_trigger() -> void:
 func _shen_entry() -> void:
 	_clear_options()
 	var wearing_shop_clothes := shen_bought and People.PEOPLE.ClothingClerk.items.any(
-		func(item: Array): return item[0]==worn_outfit)
+		func(item: Array): return item[0] in worn.values())
 	if wearing_shop_clothes and not shen_wechat:
-		line.text = "“咦？你身上这件……是上次在咱们店里拿的那款吧？上身版型比挂在架子上好看多了，挺衬你的。”"
+		_say("recognize", "“咦？你身上这件……是上次在咱们店里拿的那款吧？上身版型比挂在架子上好看多了，挺衬你的。”")
 		_option("“挺合身的，质量比网上买的强。”", _shen_add_wechat)
 		_option("“看你眼光挺准的，以前专门干过服装？”", _shen_add_wechat)
 		_option("随便看看衣服", _shen_show_menu)
@@ -1258,11 +1518,11 @@ func _shen_entry() -> void:
 		return
 
 	if not shen_wechat:
-		line.text = "“您好，随便看看。咱们店男装女装都有，夹克和衬衫在里面这排，喜欢哪件可以试尺码。”"
+		_say("entry", "“您好，随便看看。咱们店男装女装都有，夹克和衬衫在里面这排，喜欢哪件可以试尺码。”")
 	elif not shen_dinner_done:
-		line.text = "“来啦？今天外面风挺大的，进屋坐会儿还是再看看新款？”"
+		_say("friend", "“来啦？今天外面风挺大的，进屋坐会儿还是再看看新款？”")
 	else:
-		line.text = "“来了？前两天那顿饭谢谢你啊，这会儿店里清静，随便坐。”"
+		_say("after_dinner", "“来了？前两天那顿饭谢谢你啊，这会儿店里清静，随便坐。”")
 
 	_option("挑衣服", _shen_show_menu)
 	if shen_wechat and not shen_dinner_done:
@@ -1276,10 +1536,18 @@ func _shen_entry() -> void:
 
 func _shen_show_menu() -> void:
 	_clear_options()
-	line.text = "“这几件都是今年卖得比较好的版型，你可以看看。”"
-	_add_item_menu_options(_shen_after_buy)
-	_option("返回", _shen_entry)
-	_focus_first()
+	dialogue.hide()
+	_play_voice("show_menu")
+	clothing_shop.open(person)
+
+
+func _return_from_clothing_shop() -> void:
+	clothing_shop.hide()
+	if person.is_empty():
+		dismiss()
+		return
+	dialogue.show()
+	_shen_entry()
 
 
 func _shen_after_buy(item: Array) -> void:
@@ -1287,11 +1555,11 @@ func _shen_after_buy(item: Array) -> void:
 	var price := int(item[2])
 	shen_bought = true
 	_clear_options()
-	line.text = "“收您 %d 块，%s给您装好了。版型挺利落的，穿出门应该很精神。”" % [price, item_name]
+	_say("buy_" + item_name, "“收您 %d 块，%s给您装好了。版型挺利落的，穿出门应该很精神。”" % [price, item_name])
 	_option("现在就换上这件", func() -> void:
 		_equip_outfit(item_name)
 		_clear_options()
-		line.text = "（你换上了刚买的%s。）\n“确实合身，回头常来逛啊。”" % item_name
+		_say("fits", "（你换上了刚买的%s。）\n“确实合身，回头常来逛啊。”" % item_name)
 		_option("离开", dismiss)
 		_focus_first()
 	)
@@ -1303,7 +1571,7 @@ func _shen_add_wechat() -> void:
 	met_in_story["ClothingClerk"] = true
 	_refresh_friend_button()
 	_clear_options()
-	line.text = "“专科毕业后在省城干了两年销售，业绩指标、加班、房租压得人整宿睡不着，去年干脆辞了回老家喘口气。县城工资是低点，至少不用每天挤一小时地铁。\n对了，加个 We信 吧？以后店里来新款或者换季清仓我发朋友圈，有适合你的尺码我顺手给你留着。”"
+	_say("add_wechat", "“专科毕业后在省城干了两年销售，业绩指标、加班、房租压得人整宿睡不着，去年干脆辞了回老家喘口气。县城工资是低点，至少不用每天挤一小时地铁。\n对了，加个 We信 吧？以后店里来新款或者换季清仓我发朋友圈，有适合你的尺码我顺手给你留着。”")
 	_option("“好啊，加好了。改天下班请你吃顿饭。”", _shen_wechat_done)
 	_option("“行，加好了，那我先逛逛。”", _shen_wechat_done.bind(true))
 	_option("“我先逛逛，回头再加你。”", dismiss)
@@ -1316,7 +1584,7 @@ func _shen_wechat_done(leave := false) -> void:
 		dismiss()
 		return
 	_clear_options()
-	line.text = "“客气啦，那 We信 上约，我一般傍晚六点半就下班了。”"
+	_say("wechat_done", "“客气啦，那 We信 上约，我一般傍晚六点半就下班了。”")
 	_option("离开", dismiss)
 	_focus_first()
 
@@ -1329,12 +1597,12 @@ func _shen_dinner_invite() -> void:
 	_show_balance()
 	_fade_transition("傍晚下班后，两人在街边小馆子坐下吃饭……", func() -> void:
 		advance_period(1)
-		food_eaten.emit("小馆子晚饭", 55.0)
+		food_eaten.emit("小馆子晚饭", 30.0)
 		shen_dinner_done = true
 		_add_note("沈清河：吃饭时聊起家里长辈催婚和相亲的烦恼，希望能找个踏实合得来的男朋友。")
 		dialogue.show()
 		_clear_options()
-		line.text = "“谢谢你请我吃饭。回县城之后，其实平时连个能好好说说话的同龄人都少。\n一过二十七八，家里长辈见我就催着找对象。上周我妈硬塞了个相亲，对方上来就拿条件称斤论两……其实我也不是不想谈恋爱，一个人待久了也挺孤单的，就想找个能说得上话、踏实尊重人的男朋友。”"
+		_say("dinner_invite", "“谢谢你请我吃饭。回县城之后，其实平时连个能好好说说话的同龄人都少。\n一过二十七八，家里长辈见我就催着找对象。上周我妈硬塞了个相亲，对方上来就拿条件称斤论两……其实我也不是不想谈恋爱，一个人待久了也挺孤单的，就想找个能说得上话、踏实尊重人的男朋友。”")
 		_option("“别为了应付家里委屈自己，以后无聊随时喊我出来吃饭。”", _shen_dinner_reply_warm)
 		_option("“你人这么好，肯定能遇到合得来的。”", _shen_dinner_reply_gentle)
 		_focus_first()
@@ -1343,21 +1611,21 @@ func _shen_dinner_invite() -> void:
 
 func _shen_dinner_reply_warm() -> void:
 	_clear_options()
-	line.text = "（她轻轻笑了下，眉眼比在店里柔和了许多）\n“好啊，那你可别嫌我烦。时候不早了，我先回去了，微信上聊。”"
+	_say("dinner_reply_warm", "（她轻轻笑了下，眉眼比在店里柔和了许多）\n“好啊，那你可别嫌我烦。时候不早了，我先回去了，微信上聊。”")
 	_option("送她回店口", dismiss)
 	_focus_first()
 
 
 func _shen_dinner_reply_gentle() -> void:
 	_clear_options()
-	line.text = "“借你吉言啦。今天吃得很开心，谢谢你，我先回家了。”"
+	_say("dinner_reply_gentle", "“借你吉言啦。今天吃得很开心，谢谢你，我先回家了。”")
 	_option("告辞", dismiss)
 	_focus_first()
 
 
 func _shen_after_dinner_chat() -> void:
 	_clear_options()
-	line.text = "“这两天我妈又在念叨周末让我去见亲戚介绍的人，我直接说店里忙推掉了。还是跟你聊聊天轻松点。”"
+	_say("after_dinner_chat", "“这两天我妈又在念叨周末让我去见亲戚介绍的人，我直接说店里忙推掉了。还是跟你聊聊天轻松点。”")
 	_option("返回", _shen_entry)
 	_option("离开", dismiss)
 	_focus_first()
@@ -1381,7 +1649,7 @@ func _generic_greeting() -> void:
 	line.text = String(person.hello)
 	if person.has("items"):
 		_option(String(person.get("menu_label", "看看东西")), _generic_show_menu)
-	if person.has("chat"):
+	if person.has("chat") and progress.hygiene>=60:
 		_option("聊两句", _generic_reply.bind(String(person.chat)))
 	_option("离开", dismiss)
 	_focus_first()
@@ -1480,20 +1748,39 @@ func buy_item(item: Array, quantity: int, keep := true) -> bool:
 		purchases[item_name] = purchases.get(item_name, 0) + quantity
 		item_tags[item_name] = tag
 		item_prices[item_name] = price
-		if tag == "outfit" and extra.has("shirt") and extra.has("pants"):
+		if tag == "outfit":
+			if extra.has("shirt"):
+				extra = {"slot":"上衣","style":"shirt","color":extra.shirt}
 			owned_outfits[item_name] = extra
+			progress.dirty[item_name] = 0
+			if extra.slot=="上衣": progress.new_outfits.append(item_name)
 	_show_balance()
 	return true
 
 
 func _show_balance() -> void:
 	if wallet != null:
-		wallet.text = "第%d天 %s   B 背包   ¥%d" % [day, time_text(), cash]
+		wallet.text = "第%d天   %s    ·    ¥%d" % [day, time_text(), cash]
 	if balance != null:
 		balance.text = "第%d天 %s  ·  ¥%d" % [day, time_text(), cash]
 
 
+func _say(cue: String, subtitle: String) -> void:
+	line.text = subtitle
+	_play_voice(cue)
+
+
+func _play_voice(cue: String) -> void:
+	if person.is_empty() or not person.has("id"):
+		return
+	var path := "res://assets/dialogue/%s/%s.wav" % [person.id, cue]
+	if ResourceLoader.exists(path):
+		voice.stream = load(path)
+		voice.play()
+
+
 func _clear_options() -> void:
+	voice.stop()
 	text_scroll.scroll_vertical = 0
 	choice_scroll.scroll_vertical = 0
 	for child in choices.get_children():
@@ -1547,22 +1834,41 @@ func _label(title: String, font_size: int, color: Color, heavy: bool = false) ->
 	return text
 
 
+func _interaction_theme() -> Theme:
+	var style := _make_theme()
+	var yellow := Color("#ffda64")
+	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
+		var active: bool = state in ["hover", "pressed", "focus"]
+		var fill := Color("#222221") if not active else Color("#38342b")
+		var box := _frame(fill, yellow if active else Color("#464541"), Vector2(16, 5))
+		box.set_corner_radius_all(1)
+		box.draw_center = state != "focus"
+		box.border_width_left = 5 if active else 1
+		style.set_stylebox(state, "Button", box)
+	for state in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
+		style.set_color(state, "Button", Color.WHITE)
+	var rule := StyleBoxLine.new()
+	rule.color = Color("#56534d")
+	style.set_stylebox("separator", "HSeparator", rule)
+	return style
+
+
 func _make_theme() -> Theme:
 	var style := Theme.new()
 	style.default_font = Typeface.at_weight(450)
 	style.default_font_size = 16
 	style.set_stylebox("panel", "PanelContainer", _frame(PAPER, BORDER, Vector2(20, 17)))
-	style.set_stylebox("normal", "Button", _frame(Color("#263c33"), BORDER, Vector2(12, 5)))
-	style.set_stylebox("hover", "Button", _frame(Color("#365746"), ACCENT, Vector2(12, 5)))
-	style.set_stylebox("pressed", "Button", _frame(Color("#467058"), ACCENT, Vector2(12, 5)))
-	style.set_stylebox("disabled", "Button", _frame(Color("#23302b"), BORDER, Vector2(12, 5)))
+	style.set_stylebox("normal", "Button", _frame(Color("#222221"), BORDER, Vector2(12, 5)))
+	style.set_stylebox("hover", "Button", _frame(Color("#38342b"), ACCENT, Vector2(12, 5)))
+	style.set_stylebox("pressed", "Button", _frame(Color("#484133"), ACCENT, Vector2(12, 5)))
+	style.set_stylebox("disabled", "Button", _frame(Color("#242422"), BORDER, Vector2(12, 5)))
 	var focus := _frame(Color.TRANSPARENT, ACCENT, Vector2(12, 5))
 	focus.set_border_width_all(2)
 	focus.draw_center = false
 	style.set_stylebox("focus", "Button", focus)
 	for state: String in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
 		style.set_color(state, "Button", INK)
-	style.set_color("font_disabled_color", "Button", Color("#98ab9d"))
+	style.set_color("font_disabled_color", "Button", Color("#989691"))
 	var rule := StyleBoxLine.new()
 	rule.color = BORDER
 	rule.thickness = 1

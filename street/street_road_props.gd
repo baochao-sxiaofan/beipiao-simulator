@@ -192,4 +192,4 @@ func _roast_trays(at: Vector3, tray: String, coal: String) -> void:
 
 func _shared_bicycle(at: Vector3, angle: float, style: BicycleStyle, lean: float) -> void:
 	var color := Color("#2d82c1") if style == BicycleStyle.HELLO else Color("#e9b33d")
-	_park_cycle("bicycle_parked", at, angle, color, lean, Vector2(0.85, 0.205))
+	_park_cycle("bicycle_parked_no_basket" if style == BicycleStyle.HELLO else "bicycle_parked", at, angle, color, lean, Vector2(0.85, 0.205))

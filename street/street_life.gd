@@ -7,7 +7,7 @@ const SedanStyle = Furniture.SedanStyle
 
 const STREET_TRAFFIC := Vector2(Layout.ROAD_END_WEST + .65, Layout.ROAD_END_EAST - 0.65)
 const BRANCH_TRAFFIC := Vector2(Layout.NORTH_ROAD_END + .65, Layout.XINCHENG_AVENUE_Z.y - .65)
-const CAR_HALF_SIZE := Vector2(2.17, 0.94)
+const CAR_HALF_SIZE := Vector2(2.17, 0.94) / Layout.METRES_PER_UNIT
 const CAR_BRAKE := 5.8
 const ROUTE_CELL := 0.28
 const ROUTE_WEST := -214
@@ -19,7 +19,7 @@ class Pedestrian:
 	var path: Curve2D
 	var progress: float
 	var pace: float
-	var side: float
+	var last_slide := Vector2.ZERO
 	var pending_motion := Vector2.ZERO
 	var pending_delta := 0.0
 	var pose_delta := 0.0
@@ -50,6 +50,9 @@ class Car:
 
 var clerks: Array[NPC] = []
 var residents: Array[NPC] = []
+var market_walkers: Array[Pedestrian] = []
+var applicant_places: Dictionary[NPC, Transform3D] = {}
+var last_player := Vector2.INF
 var walkers: Array[Pedestrian] = []
 var cars: Array[Car] = []
 var hotpot_diners: Array[NPC] = []
@@ -97,7 +100,7 @@ func populate(furniture: Furniture, clear_ground: Callable, ground_height: Calla
 	_wenming_people()
 	_starlight_people()
 	for key in Layout.RIVER_STALL_X:
-		_staff(key,NPC.Role.FRUIT_SELLER,Vector3(Layout.RIVER_STALL_X[key],.15,15.21),PI,
+		_staff(key,NPC.Role.FRUIT_SELLER,Vector3(Layout.RIVER_STALL_X[key],.15,Layout.NIGHT_ROW_Z-.82),0.,
 			"#876447" if key=="RiverOrchard" else "#486b78","#4d5356",Vector3.ONE)
 	for x: float in Layout.RIVER_TABLE_X:
 		for side: float in [-1.0,1.0]:
@@ -117,6 +120,8 @@ func populate(furniture: Furniture, clear_ground: Callable, ground_height: Calla
 	if south.get_point_count() > 1:
 		for i in range(4):
 			_pedestrian(south, 0.138 + i * 0.241, i + 10 if i < 3 else 17, 1.38 + i * 0.10)
+
+	_market_routes()
 
 	# A closed walk between the two banks, clear of the deck seats and play equipment.
 	var promenade := Curve2D.new()
@@ -154,6 +159,7 @@ func populate(furniture: Furniture, clear_ground: Callable, ground_height: Calla
 		else:
 			var lane_x := Layout.JUNCTION_WEST + 2.19 if car.heading > 0.0 else Layout.JUNCTION_EAST - 2.19
 			car.body.position = Vector3(lane_x, 0.015, start)
+		car.body.scale /= Layout.CITY_SCALE
 		cars.append(car)
 
 
@@ -174,12 +180,12 @@ func _staff(title: String, role: NPC.Role, at: Vector3, yaw: float, jacket: Stri
 		NPC.Role.PROMOTER:
 			actor.avatar_model = NPC.Avatar.Model.MAN_2
 		NPC.Role.BOUTIQUE_CLERK:
-			actor.avatar_model = NPC.Avatar.Model.WOMAN_3
+			actor.avatar_model = NPC.Avatar.Model.SHEN_QINGHE if title=="ClothingClerk" else NPC.Avatar.Model.WOMAN_3
 		NPC.Role.REALTY_AGENT:
 			actor.avatar_model = NPC.Avatar.Model.MAN_2
 			actor.avatar_age = NPC.Avatar.Age.YOUNG_ADULT
 		NPC.Role.FLORIST:
-			actor.avatar_model = NPC.Avatar.Model.WOMAN_1
+			actor.avatar_model = NPC.Avatar.Model.SUN_WENWEN if title=="WenmingFlorist" else NPC.Avatar.Model.WOMAN_1
 			actor.avatar_age = NPC.Avatar.Age.YOUNG_ADULT
 		NPC.Role.QIAO_YA:
 			actor.avatar_model = NPC.Avatar.Model.QIAO_YA
@@ -453,6 +459,91 @@ func update_hotpot_diners(is_open: bool, hour: float, day: int = 1, force_reroll
 		(_hotpot_table_groups[2][1] as NPC).visible = true
 
 
+func register_resident(person: NPC) -> void:
+	residents.append(person)
+	if person.role in [NPC.Role.JOB_SEEKER,NPC.Role.PHONE] and Layout.LABOR_MARKET.has_point(Vector2(person.position.x,person.position.z)):
+		applicant_places[person] = person.transform
+
+
+func _market_routes() -> void:
+	# Separate arrival and departure lanes through the gate and the hall doors.
+	var hall := [Vector2(31,-61.7),Vector2(34.1,-62.4),Vector2(35.4,-63.5),
+		Vector2(35.4,-79),Vector2(34.7,-83),Vector2(35.1,-87),Vector2(36.7,-87),
+		Vector2(36.65,-79),Vector2(36.65,-64),Vector2(37,-62),Vector2(38,-61.1),
+		Vector2(36,-60.5),Vector2(31.3,-60.7)]
+	var plaza := [Vector2(39,-61.4),Vector2(37.87,-63.4),Vector2(37.87,-65),
+		Vector2(34,-68),Vector2(31,-69.9),Vector2(21.6,-70.3),Vector2(21.6,-87.1),
+		Vector2(16,-86.9),Vector2(10.6,-87.5),Vector2(9.8,-92.3),Vector2(6.1,-92.3),
+		Vector2(5.1,-87.2),Vector2(13,-85.3),Vector2(20.6,-84),Vector2(20.6,-69.7),
+		Vector2(30.8,-70.1),Vector2(34.13,-66.5),Vector2(34.13,-63.3),Vector2(35,-61.2)]
+	var boards := [Vector2(33.9,-67),Vector2(30.8,-68.25),Vector2(28.6,-68.35),Vector2(28.35,-69.1),Vector2(25.5,-69.1),
+		Vector2(25.5,-65.45),Vector2(28.4,-65.35),Vector2(29,-67.7),
+		Vector2(31,-68.1),Vector2(34.3,-66.2),Vector2(37,-66.2),
+		Vector2(39.7,-68.5),Vector2(37.6,-69.5),Vector2(34,-69.4)]
+	for points: Array in [hall,plaza,boards]:
+		for i in points.size(): points[i] += Layout.MARKET_OFFSET
+		var path := Curve2D.new()
+		for point: Vector2 in points:
+			path.add_point(point)
+		path.add_point(points[0])
+		var count := ceili(path.get_baked_length()/8.)
+		for i in count:
+			var look := 40 + market_walkers.size()
+			_pedestrian(path,(i+.27)/count,look,1.09+.093*(look%5))
+			var walker := walkers.back() as Pedestrian
+			market_walkers.append(walker)
+
+
+func update_market_walkers(open: bool) -> void:
+	for walker in market_walkers:
+		walker.actor.visible = open
+
+
+# Readers step out of the player's line, hold the gap, then return to the notice.
+func _make_room(person: NPC, player: Vector2, heading: Vector2, radius: float, delta: float) -> bool:
+	var home := applicant_places[person]
+	var anchor := Vector2(home.origin.x,home.origin.z)
+	var at := Vector2(person.position.x,person.position.z)
+	var gap := at-player
+	var goal := anchor
+	var margin := radius + PEDESTRIAN_RADIUS
+	var approaching := not heading.is_zero_approx() and gap.dot(heading) > -.03 and absf(gap.cross(heading)) < margin+.16
+	if gap.length() < margin+.32 or (approaching and gap.length() < margin+.65):
+		var away := gap.normalized()
+		if approaching:
+			var lateral := Vector2(heading.y,-heading.x)
+			if lateral.dot(gap) < -.04:
+				lateral = -lateral
+			away = (lateral + away*.3).normalized()
+		goal = anchor + (at + away*.44 - anchor).limit_length(.72)
+	elif anchor.distance_to(player) < margin+.36:
+		goal = at
+	var yielding := goal != anchor
+	var step := at.direction_to(goal) * minf(at.distance_to(goal), delta*(1.58 if yielding else .82))
+	var next := at + step
+	if not step.is_zero_approx():
+		var clear := _applicant_clear.bind(at,player,margin,person)
+		if not clear.call(next):
+			next = slide_step(at,step,clear,Vector2.ZERO) if yielding else at
+	if at.distance_to(next) > .0001:
+		person.position = Vector3(next.x,surface_height.call(next),next.y)
+		person.prop.visible = false
+		person.animate(next-at,next.distance_to(at)/delta,delta)
+		return true
+	person.rotation.y = lerp_angle(person.rotation.y,home.basis.get_euler().y,1.-exp(-delta*6.))
+	if not person.prop.visible:
+		person.animate(Vector2.ZERO,0.,delta)
+		person.prop.visible = person.stride_weight <= .01
+		return not person.prop.visible
+	return false
+
+
+func _applicant_clear(at: Vector2, origin: Vector2, player: Vector2, margin: float, person: NPC) -> bool:
+	return at.distance_squared_to(player) >= minf(margin*margin,origin.distance_squared_to(player)) and (
+		walkable.call(at,PEDESTRIAN_RADIUS) and not blocks_staff(at,PEDESTRIAN_RADIUS,origin,person)
+		and not blocks_walkers(at,PEDESTRIAN_RADIUS,origin))
+
+
 func _sidewalk_route(desired_z: float, rows: Vector2i, opposing: Curve2D = null) -> Curve2D:
 	var grid := AStarGrid2D.new()
 	grid.region = Rect2i(ROUTE_WEST, rows.x, ROUTE_EAST - ROUTE_WEST + 1, rows.y - rows.x + 1)
@@ -488,22 +579,31 @@ func _sidewalk_clear(at: Vector2, radius: float) -> bool:
 	return walkable.call(at, radius) and not blocks_staff(at, radius)
 
 
-func blocks_staff(at: Vector2, radius: float) -> bool:
+func blocks_staff(at: Vector2, radius: float, origin := Vector2.INF, exclude: NPC = null) -> bool:
 	var clearance := radius + PEDESTRIAN_RADIUS
+	if Layout.LABOR_MARKET.has_point(at):
+		for resident in residents:
+			if resident == exclude:
+				continue
+			var pos := Vector2(resident.position.x, resident.position.z)
+			if at.distance_squared_to(pos) < minf(clearance * clearance, origin.distance_squared_to(pos)) and resident.is_visible_in_tree():
+				return true
 	for clerk in clerks:
 		if not clerk.visible:
 			continue
 		var base := Vector2(clerk.position.x, clerk.position.z)
-		if at.distance_squared_to(base) < clearance * clearance:
+		if at.distance_squared_to(base) < minf(clearance * clearance, origin.distance_squared_to(base)):
 			return true
 	return false
 
 
-func blocks_walkers(at: Vector2, radius: float) -> bool:
+func blocks_walkers(at: Vector2, radius: float, origin := Vector2.INF) -> bool:
 	var clearance := radius + PEDESTRIAN_RADIUS
 	for walker in walkers:
+		if not walker.actor.visible:
+			continue
 		var base := Vector2(walker.actor.position.x, walker.actor.position.z)
-		if at.distance_squared_to(base) < clearance * clearance:
+		if at.distance_squared_to(base) < minf(clearance * clearance, origin.distance_squared_to(base)):
 			return true
 	return false
 
@@ -516,7 +616,7 @@ func _pedestrian(path: Curve2D, start: float, look: int, pace: float) -> void:
 	actor.outfit = jackets[look % jackets.size()]
 	actor.trousers = pants[look % pants.size()]
 	actor.long_hair = look % 3 == 1 or look % 5 == 3
-	actor.young_woman = look in [1, 3, 4, 7, 8, 10, 13, 16, 25, 27, 28, 30, 33, 36, 39]
+	actor.young_woman = (look >= 40 and look%3 == 1) or look in [1, 3, 4, 7, 8, 10, 13, 16, 25, 27, 28, 30, 33, 36, 39]
 	var models := [NPC.Avatar.Model.WOMAN_1, NPC.Avatar.Model.WOMAN_2, NPC.Avatar.Model.WOMAN_3] 		if actor.young_woman else [NPC.Avatar.Model.MAN_1, NPC.Avatar.Model.MAN_2, NPC.Avatar.Model.MAN_3]
 	actor.avatar_model = models[(look + floori(look / 3.0)) % models.size()]
 	actor.avatar_age = NPC.Avatar.Age.MIDDLE_AGED if look % 4 == 2 else NPC.Avatar.Age.YOUNG_ADULT
@@ -538,7 +638,6 @@ func _pedestrian(path: Curve2D, start: float, look: int, pace: float) -> void:
 	route.path = path
 	route.progress = path.get_baked_length() * start
 	route.pace = pace * 0.92 if actor.wears_skirt else pace
-	route.side = signf(path.get_point_position(path.point_count - 1).x - path.get_point_position(0).x)
 	var at := path.sample_baked(route.progress)
 	var direction := path.sample_baked(route.progress + 0.15) - at
 	actor.position = Vector3(at.x, surface_height.call(at), at.y)
@@ -555,7 +654,9 @@ const CAR_CULL_DIST_SQ := 64.0 * 64.0
 func step(delta: float, player: Vector2, player_radius: float, camera: Camera3D = null) -> void:
 	elapsed += delta
 	anim_tick += 1
-	var frustum: Array[Plane] = camera.get_frustum() if camera != null else []
+	var frustum: Array[Plane] = []
+	if camera != null:
+		frustum = camera.get_frustum()
 	var check_cull := (anim_tick % 4) == 1
 	for i in range(clerks.size()):
 		var clerk := clerks[i]
@@ -577,12 +678,18 @@ func step(delta: float, player: Vector2, player_radius: float, camera: Camera3D 
 		if (anim_tick + i) % stride == 0:
 			clerk.look_toward(player,delta*stride)
 			clerk.work(elapsed + i * 0.76)
+	var heading := (player-last_player).normalized() if player.distance_squared_to(last_player) < 1. else Vector2.ZERO
+	last_player = player
 	# Estate and labor-market actors remain under their own schedule parents.
 	for i in residents.size():
 		var resident := residents[i]
 		if not resident.is_visible_in_tree():
 			continue
-		var dist := _npc_view_dist_sq(frustum,resident.global_position,player)
+		if applicant_places.has(resident) and (resident.position.distance_squared_to(Vector3(player.x,0,player.y)) < 36.
+				or not resident.position.is_equal_approx(applicant_places[resident].origin) or not resident.prop.visible):
+			if _make_room(resident,player,heading,player_radius,delta):
+				continue
+		var dist := _npc_view_dist_sq(frustum,to_local(resident.global_position),player)
 		if dist >= 0 and (anim_tick+i)%2==0:
 			resident.look_toward(player,delta*2.0)
 			resident.work(elapsed+1.29*i)
@@ -601,7 +708,7 @@ func _npc_view_dist_sq(frustum: Array[Plane], pos: Vector3, player: Vector2) -> 
 		return -1.0
 	if frustum.is_empty():
 		return dist_sq if (absf(dx) < 16.0 and absf(dz) < 18.0) else -1.0
-	var center := pos + Vector3.UP * 0.9
+	var center := to_global(pos + Vector3.UP * 0.9)
 	for plane in frustum:
 		if plane.distance_to(center) > 1.0:
 			return -1.0
@@ -611,6 +718,8 @@ func _npc_view_dist_sq(frustum: Array[Plane], pos: Vector3, player: Vector2) -> 
 func _walk_pedestrian(walker: Pedestrian, index: int, delta: float, player: Vector2,
 		player_radius: float, frustum: Array[Plane]) -> void:
 	var actor := walker.actor
+	if not actor.visible:
+		return
 	var before := Vector2(actor.position.x, actor.position.z)
 	var pdx := before.x - player.x
 	var pdz := before.y - player.y
@@ -635,48 +744,42 @@ func _walk_pedestrian(walker: Pedestrian, index: int, delta: float, player: Vect
 	walker.pending_delta = 0.0
 	var length := walker.path.get_baked_length()
 	var advance := walker.pace * step_dt
-	for ahead in walkers:
-		if ahead != walker and ahead.path == walker.path:
-			var gap := fposmod(ahead.progress - walker.progress, length)
-			advance = minf(advance, maxf(0.0, gap - 0.72))
 	var next_progress := fposmod(walker.progress + advance, length)
 	var baked_at := walker.path.sample_baked(next_progress)
 	var at := baked_at
 	var wrapped := next_progress < walker.progress
-	var deviated := false
 	if not wrapped:
-		var room_at := _give_room_to_oncoming(walker, at)
-		if room_at != at:
-			at = room_at
-			deviated = true
-	var close_to_player := at.distance_squared_to(player) < 2.0 and not wrapped
-	if close_to_player and absf(at.x - player.x) < 1.12:
-		var side := -1.0 if at.y < player.y else 1.0
-		var shift := 0.55 * (1.0 - smoothstep(0.26, 1.12, absf(at.x - player.x)))
-		var side_step := at + Vector2(0, side * shift)
-		var other_side := at - Vector2(0, side * shift)
-		if _sidewalk_clear(side_step, PEDESTRIAN_RADIUS) and side_step.distance_to(player) > at.distance_to(player):
-			at = side_step
-			deviated = true
-		elif _sidewalk_clear(other_side, PEDESTRIAN_RADIUS) and other_side.distance_to(player) > at.distance_to(player):
-			at = other_side
-			deviated = true
-	if not wrapped:
-		at = before.move_toward(at, walker.pace * step_dt * 1.24)
-		if blocks_traffic(at, PEDESTRIAN_RADIUS) and not blocks_traffic(before, PEDESTRIAN_RADIUS):
-			at = before
-		if deviated and not _sidewalk_clear(at, PEDESTRIAN_RADIUS) and _sidewalk_clear(before, PEDESTRIAN_RADIUS):
-			at = before
-		var clearance := player_radius + PEDESTRIAN_RADIUS + 0.03
-		if at.distance_squared_to(player) < clearance * clearance and at.distance_squared_to(player) < before.distance_squared_to(player):
-			at = before
-	if wrapped or (not at.is_equal_approx(before) and at.distance_to(baked_at) < 0.63):
+		var forward := walker.path.sample_baked(minf(next_progress+.3,length)) - walker.path.sample_baked(walker.progress)
+		forward = forward.normalized()
+		var clearance := player_radius + PEDESTRIAN_RADIUS + .03
+		at = _passing_target(baked_at, forward, player, clearance + .14)
+		if at == baked_at:
+			for neighbor in walkers:
+				if neighbor == walker or not neighbor.actor.visible:
+					continue
+				var pos := Vector2(neighbor.actor.position.x, neighbor.actor.position.z)
+				if pos.distance_squared_to(before) > 2.25 or (pos-before).dot(forward) < 0.:
+					continue
+				at = _passing_target(baked_at, forward, pos, PEDESTRIAN_RADIUS*2. + .1)
+				if at != baked_at:
+					break
+		var stride_length := advance * 1.24
+		at = before.move_toward(at, stride_length)
+		if not _walker_clear(at, walker, before, player, clearance):
+			# Use the route heading, not the direction back toward a blocked waypoint.
+			at = slide_step(before, forward*stride_length,
+				_walker_clear.bind(walker, before, player, clearance), walker.last_slide)
+			walker.last_slide = at - before
+		else:
+			walker.last_slide = Vector2.ZERO
+	# Keep the route target close while stepping sideways, then converge after passing.
+	if wrapped or (not at.is_equal_approx(before) and at.distance_to(baked_at) < 1.05):
 		walker.progress = next_progress
 	actor.position = Vector3(at.x, surface_height.call(at), at.y)
 	var motion := Vector2.ZERO if wrapped else at - before
 	var dist_sq := _npc_view_dist_sq(frustum, actor.position, player)
 	if dist_sq >= 0.0:
-		walker.pending_motion += motion
+		walker.pending_motion += motion * Layout.METRES_PER_UNIT
 		walker.pose_delta += step_dt
 		var stride := 1 if dist_sq < 32.0 else 2 if dist_sq < 100.0 else 4
 		if (anim_tick + index) % stride == 0:
@@ -692,18 +795,49 @@ func _walk_pedestrian(walker: Pedestrian, index: int, delta: float, player: Vect
 			actor.rotation.y = atan2(motion.x, motion.y)
 
 
-func _give_room_to_oncoming(walker: Pedestrian, at: Vector2) -> Vector2:
-	var passing_distance := PEDESTRIAN_RADIUS * 2.0 + 0.05
-	for neighbor in walkers:
-		if neighbor.side == walker.side:
+# Prefer the previous side on a tie so a blocked flank doesn't cause oscillation.
+static func slide_step(origin: Vector2, step: Vector2, clear: Callable, previous: Vector2) -> Vector2:
+	var preferred := -1. if step.cross(previous) < 0. else 1.
+	for degrees: float in [30., 60., 90., 115.]:
+		for side: float in [preferred, -preferred]:
+			var candidate := origin + step.rotated(deg_to_rad(degrees * side))
+			if clear.call(candidate):
+				return candidate
+		# Exact wall tangents preserve speed even for nearly perpendicular input.
+		if degrees == 30. and absf(step.x) > .001 and absf(step.y) > .001:
+			var x := Vector2(signf(step.x),0) * step.length()
+			var z := Vector2(0,signf(step.y)) * step.length()
+			for tangent: Vector2 in ([x,z] if absf(step.x) > absf(step.y) else [z,x]):
+				if clear.call(origin + tangent):
+					return origin + tangent
+	return origin
+
+
+func _walker_clear(at: Vector2, walker: Pedestrian, before: Vector2, player: Vector2, clearance: float) -> bool:
+	if at.distance_squared_to(player) < minf(clearance*clearance,before.distance_squared_to(player)):
+		return false
+	for other in walkers:
+		if other == walker or not other.actor.visible:
 			continue
-		var gap := at - Vector2(neighbor.actor.position.x, neighbor.actor.position.z)
-		if absf(gap.x) >= 1.05 or absf(gap.y) >= passing_distance:
-			continue
-		var side := signf(gap.y) if absf(gap.y) > 0.10 else walker.side
-		var space := (passing_distance - absf(gap.y)) * (1.0 - smoothstep(0.25, 1.05, absf(gap.x)))
-		var offset := at + Vector2(0, side * space)
-		if _sidewalk_clear(offset, PEDESTRIAN_RADIUS):
+		var pos := Vector2(other.actor.position.x,other.actor.position.z)
+		if at.distance_squared_to(pos) < minf(4.*PEDESTRIAN_RADIUS*PEDESTRIAN_RADIUS,before.distance_squared_to(pos)):
+			return false
+	return (_sidewalk_clear(at, PEDESTRIAN_RADIUS) or not _sidewalk_clear(before, PEDESTRIAN_RADIUS)) and (
+		not blocks_traffic(at, PEDESTRIAN_RADIUS) or blocks_traffic(before, PEDESTRIAN_RADIUS))
+
+
+func _passing_target(at: Vector2, forward: Vector2, obstacle: Vector2, margin: float) -> Vector2:
+	var right := Vector2(-forward.y, forward.x)
+	var gap := at - obstacle
+	var along := absf(gap.dot(forward))
+	var across := gap.dot(right)
+	if along >= 1.2 or absf(across) >= margin:
+		return at
+	var side := signf(across) if absf(across) > .08 else 1.
+	var weight := 1. - smoothstep(.25, 1.2, along)
+	for direction: float in [side, -side]:
+		var offset := at + right * (direction * margin - across) * weight
+		if _sidewalk_clear(offset, PEDESTRIAN_RADIUS) and offset.distance_squared_to(obstacle) > gap.length_squared():
 			return offset
 	return at
 
@@ -738,7 +872,7 @@ func _drive_cars(delta: float, player: Vector2, player_radius: float) -> void:
 			car.body.visible = near_car
 		if near_car:
 			for wheel in car.wheels:
-				wheel.rotate_object_local(Vector3.UP, -travel / car.wheel_radius)
+				wheel.rotate_object_local(Vector3.BACK, -travel * Layout.METRES_PER_UNIT / car.wheel_radius)
 
 
 func _stop_line(car: Car) -> float:

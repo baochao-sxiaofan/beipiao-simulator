@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Trade = preload("night_trade.gd")
 const Layout = preload("res://street/street_layout.gd")
 
 # Item tuple format:
@@ -66,9 +67,42 @@ const PEOPLE := {
 		"hello": "您好，随便看看。咱们店男装女装都有，夹克和衬衫在里面这排，喜欢哪件可以试尺码。",
 		"menu_label": "挑衣服",
 		"items": [
-			["简约休闲夹克", "1 件", 128, "outfit", {"shirt": "#4a5968", "pants": "#3d4248"}],
-			["针织开衫", "1 件", 158, "outfit", {"shirt": "#6c6157", "pants": "#45484c"}],
-			["衬衫长裤套装", "1 套", 198, "outfit", {"shirt": "#c7c0b2", "pants": "#3a3e44"}],
+			["简约休闲夹克", "1 件", 128, "outfit", {"slot":"上衣","style":"jacket","color":"#4a5968"}],
+			["针织开衫", "1 件", 158, "outfit", {"slot":"上衣","style":"knit","color":"#916347"}],
+			["米白衬衫", "1 件", 98, "outfit", {"slot":"上衣","style":"shirt","color":"#c7c0b2"}],
+			["修身牛仔裤", "1 条", 89, "outfit", {"slot":"裤子","style":"taper","color":"#405a79"}],
+			["直筒阔腿裤", "1 条", 119, "outfit", {"slot":"裤子","style":"wide","color":"#a39375"}],
+			["白色运动鞋", "1 双", 69, "outfit", {"slot":"鞋子","style":"trainer","color":"#e6e2d9"}],
+			["牛皮短靴", "1 双", 169, "outfit", {"slot":"鞋子","style":"boot","color":"#73482e"}],
+			["棕色羊毛大衣", "1 件", 589, "outfit", {"slot":"上衣","style":"coat","color":"#926141"}],
+			["灰色羊毛大衣", "1 件", 589, "outfit", {"slot":"上衣","style":"coat","color":"#77797c"}],
+			["白色羊毛大衣", "1 件", 589, "outfit", {"slot":"上衣","style":"coat","color":"#e4ded1"}],
+			["修身西装", "1 件", 459, "outfit", {"slot":"上衣","style":"suit","color":"#303946"}],
+			["黑色短款羽绒服", "1 件", 369, "outfit", {"slot":"上衣","style":"puffer","color":"#24262b"}],
+			["黑色长款羽绒服", "1 件", 559, "outfit", {"slot":"上衣","style":"long_down","color":"#212429"}],
+			["蓝色防风冲锋羽绒服", "1 件", 699, "outfit", {"slot":"上衣","style":"shell","color":"#275999"}],
+			["灰色字母卫衣", "1 件", 139, "outfit", {"slot":"上衣","style":"hoodie","color":"#999c9e","pattern":"letters"}],
+			["灰色羊毛衫", "1 件", 219, "outfit", {"slot":"上衣","style":"wool","color":"#888785"}],
+			["白色卫衣", "1 件", 129, "outfit", {"slot":"上衣","style":"hoodie","color":"#e8e6e1"}],
+			["黑色图样卫衣", "1 件", 159, "outfit", {"slot":"上衣","style":"hoodie","color":"#272829","pattern":"peak"}],
+			["蓝色翻领短袖", "1 件", 79, "outfit", {"slot":"上衣","style":"polo","color":"#345c91"}],
+			["蓝色T恤", "1 件", 49, "outfit", {"slot":"上衣","style":"tee","color":"#345c91"}],
+			["黑色翻领短袖", "1 件", 79, "outfit", {"slot":"上衣","style":"polo","color":"#232326"}],
+			["黑色T恤", "1 件", 49, "outfit", {"slot":"上衣","style":"tee","color":"#232326"}],
+			["白色翻领短袖", "1 件", 79, "outfit", {"slot":"上衣","style":"polo","color":"#efede6"}],
+			["白色T恤", "1 件", 49, "outfit", {"slot":"上衣","style":"tee","color":"#efede6"}],
+			["蓝色衬衫", "1 件", 119, "outfit", {"slot":"上衣","style":"shirt","color":"#7396b9"}],
+			["蓝色条纹衬衫", "1 件", 119, "outfit", {"slot":"上衣","style":"shirt","color":"#7396b9","pattern":"stripe"}],
+			["蓝色格子衬衫", "1 件", 119, "outfit", {"slot":"上衣","style":"shirt","color":"#7396b9","pattern":"check"}],
+			["白色衬衫", "1 件", 119, "outfit", {"slot":"上衣","style":"shirt","color":"#e5e3dc"}],
+			["白色条纹衬衫", "1 件", 119, "outfit", {"slot":"上衣","style":"shirt","color":"#e5e3dc","pattern":"stripe"}],
+			["白色格子衬衫", "1 件", 119, "outfit", {"slot":"上衣","style":"shirt","color":"#e5e3dc","pattern":"check"}],
+			["蓝色牛仔裤", "1 条", 129, "outfit", {"slot":"裤子","style":"denim","color":"#324f70"}],
+			["黑色牛仔裤", "1 条", 129, "outfit", {"slot":"裤子","style":"denim","color":"#292c32"}],
+			["灰色运动裤", "1 条", 99, "outfit", {"slot":"裤子","style":"jogger","color":"#787a7d"}],
+			["黑色运动裤", "1 条", 99, "outfit", {"slot":"裤子","style":"jogger","color":"#25272b"}],
+			["深灰西裤", "1 条", 179, "outfit", {"slot":"裤子","style":"slacks","color":"#373942"}],
+			["黑色皮鞋", "1 双", 218, "outfit", {"slot":"鞋子","style":"oxford","color":"#2b2322"}],
 		],
 	},
 	"VillageStreetWomanSalon": {
@@ -88,17 +122,17 @@ const PEOPLE := {
 		"hello": "进屋吗？两百一次。不议价，不赊账，进门先转钱。",
 	},
 	"RiverOrchard": {
-		"id":"zhou_hai", "name":"周海", "place":"河边中桥西侧的周家果园",
-		"role_hint":"果农", "counter":Rect2(Layout.RIVER_STALL_X.RiverOrchard-1.2,12.32,2.4,1.55),
-		"open_hour":7.0, "close_hour":20.0, "hours_text":"07:00–20:00",
+		"id":"zhou_hai", "name":"周海", "place":"商贸街夜市的周家果园",
+		"role_hint":"果农", "counter":Rect2(Layout.RIVER_STALL_X.RiverOrchard-1.2,Layout.NIGHT_ROW_Z+.54,2.4,1.9),
+		"open_hour":Trade.OPEN/60.0, "close_hour":Trade.CLOSE/60.0, "hours_text":"18:00–22:00",
 		"hello":"早上才从园子里拉来的，苹果脆，梨子水多。来一斤？",
 		"menu_label":"称点水果", "chat":"过了中桥穿过骑楼就是文明路。以前给面包店送苹果，我得绕一大圈。",
 		"items":[["红苹果","1 斤",6,"food",{}],["香梨","1 斤",7,"food",{}]]
 	},
 	"RiverCitrus": {
-		"id":"lin_yu", "name":"林雨", "place":"河边东桥旁的小林鲜果",
-		"role_hint":"鲜果摊主", "counter":Rect2(Layout.RIVER_STALL_X.RiverCitrus-1.2,12.32,2.4,1.55),
-		"open_hour":8.0, "close_hour":21.0, "hours_text":"08:00–21:00",
+		"id":"lin_yu", "name":"林雨", "place":"商贸街夜市的小林鲜果",
+		"role_hint":"鲜果摊主", "counter":Rect2(Layout.RIVER_STALL_X.RiverCitrus-1.2,Layout.NIGHT_ROW_Z+.54,2.4,1.9),
+		"open_hour":Trade.OPEN/60.0, "close_hour":Trade.CLOSE/60.0, "hours_text":"18:00–22:00",
 		"hello":"橘子酸甜，青提也新鲜。我帮你挑一串？",
 		"menu_label":"挑点水果", "chat":"我每天收摊都从东边的桥过河，沿着文明路慢慢骑回去。",
 		"items":[["蜜橘","1 斤",5,"food",{}],["青提","1 串",9,"food",{}]]

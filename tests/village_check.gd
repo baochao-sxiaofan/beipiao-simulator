@@ -27,7 +27,7 @@ func _run() -> void:
 		check(face.shader == preload("res://street/market_canvas.gdshader") and
 			face.get_shader_parameter("prints") != null,"喷绘布门头 "+name)
 	for name in ["周家果园","小林鲜果"]:
-		check(game.street.materials.has("SignPrint_"+name+"_Side"),"水果摊招牌 "+name)
+		check(game.market.materials.has("SignPrint_"+name),"水果摊招牌 "+name)
 	for key in ["PoleCement","PoleSteel","BinGreen","BinCharcoal","SignWaste0","SignWaste1","RoadsideFoliage"]:
 		check(game.district.materials.has(key),"东巷路边材质 "+key)
 	check(game.street.materials.has("BinBlue") and game.street.materials.has("SignWaste2"),"双格分类桶贴印")

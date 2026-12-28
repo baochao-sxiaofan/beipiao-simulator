@@ -224,10 +224,18 @@ func phone_screens() -> void:
 
 
 func snap(title: String) -> void:
-	for i in 5:
-		await process_frame
-		RenderingServer.force_draw(false)
-	var capture := root.get_texture().get_image()
+	# A SceneTree script can still be launched with the dummy renderer when
+	# --headless is present. Wait for a real rendered frame and fail clearly
+	# instead of calling save_png on a null viewport texture.
+	await RenderingServer.frame_post_draw
+	var viewport_texture := root.get_texture()
+	if viewport_texture == null:
+		push_error("Screenshot '%s' needs a graphical renderer. Run without --headless and use --display-driver macos --rendering-driver opengl3." % title)
+		return
+	var capture := viewport_texture.get_image()
+	if capture == null or capture.is_empty():
+		push_error("Screenshot '%s' produced an empty viewport image." % title)
+		return
 	var error := capture.save_png(output.path_join(title + ".png"))
 	if "--phone" in OS.get_cmdline_user_args() and game.dialogue.phone.visible:
 		var p := game.dialogue.phone

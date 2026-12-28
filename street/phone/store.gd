@@ -11,13 +11,13 @@ const STOCK := {
 		["鲜橙气泡水", "双罐装 · 330 ml × 2", 4, "drink", {}, "食品", preload("art/soda.png")],
 		["云柔抽纸", "三层加厚 · 120 抽 × 3 包", 6, "grocery", {}, "百货", preload("art/tissue.png")],
 		["红烧牛肉杯面", "香辣双杯装 · 105 g × 2", 7, "food", {}, "食品", preload("art/noodles.png")],
-		["撞色纯棉短袖", "雾蓝色 · 宽松圆领", 25, "outfit", {"shirt":"#6486af","pants":"#454751"}, "穿搭", preload("art/shirt.png")],
+		["撞色纯棉短袖", "雾蓝色 · 宽松圆领", 25, "outfit", {"slot":"上衣","style":"tee","color":"#6486af"}, "穿搭", preload("art/shirt.png")],
 		["可可夹心饼干", "香草奶油夹心 · 180 g", 5, "food", {}, "食品", preload("art/cookies.png")],
 		["双色陶瓷杯", "杏黄与珊瑚红 · 2 只装", 12, "grocery", {}, "百货", preload("art/cup.png")],
 	],
 	TAO: [
 		["云感降噪耳机", "燕麦白 · 头戴式无线耳机", 699, "digital", {}, "数码", preload("art/headset.png")],
-		["双面羊毛大衣", "暖驼色 · 翻领长款", 589, "outfit", {"shirt":"#a77953","pants":"#403936"}, "穿搭", preload("art/coat.png")],
+		["双面羊毛大衣", "暖驼色 · 翻领长款", 589, "outfit", {"slot":"上衣","style":"coat","color":"#a77953"}, "穿搭", preload("art/coat.png")],
 		["机械键盘 K60", "深海蓝 · 茶轴 · 三模连接", 359, "digital", {}, "数码", preload("art/keyboard.png")],
 		["八号冷萃礼盒", "中深烘焙 · 2 瓶礼装", 89, "drink", {}, "食品", preload("art/coffee.png")],
 		["越野运动手表", "熔岩橙 · 钛合金表壳", 1280, "digital", {}, "数码", preload("art/watch.png")],
@@ -35,6 +35,10 @@ var search: LineEdit
 var filters: HBoxContainer
 var pending := {}
 var from_cart := false
+
+
+static func for_stall(item: Array) -> bool:
+	return item[3] in ["grocery","food","drink"] or (item[3]=="outfit" and item[2]<100)
 
 
 func open(index: Device.App) -> void:
@@ -108,8 +112,8 @@ func _goods() -> void:
 	var featured := category=="全部" and needle.is_empty()
 	if featured and shop==PIN:
 		var promo := ui.row(ui.card(results,ui.accent,13,8,12))
-		ui.label(promo,"天天低价",19,WHITE,true)
-		ui.label(promo,"全场包邮",14,Color("#ffdfb0"),true)
+		ui.label(promo,"夜市进货",19,WHITE,true)
+		ui.label(promo,"商贸街南侧 18–22 点",14,Color("#ffdfb0"),true)
 		promo.add_spacer(false)
 		ui.label(promo,"¥ 4 起",18,WHITE,true)
 	elif featured:
@@ -168,6 +172,8 @@ func detail(i: int) -> void:
 	elif item[3]=="outfit":
 		usage = "可在背包的衣橱页换装"
 	ui.label(body,usage,15,MUTED)
+	if for_stall(item):
+		ui.label(body,"可摆摊  ·  商贸街南侧 18:00–22:00",15,Color("#a34a12"))
 	var buttons := ui.row(ui.card(ui.footer,WHITE,15,9,0))
 	ui.button(buttons,"加入购物袋" if shop==TAO else "加入购物车",add.bind(i),ui.accent.lightened(.88),ui.accent,16,24).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ui.action(buttons,"立即购买",checkout.bind({i:1},false)).size_flags_horizontal = Control.SIZE_EXPAND_FILL

@@ -9,8 +9,8 @@ const VIEWS := [
 	["wenming",Vector3(2.17,1.56,53.49),Vector3(-2.1,.73,55.72),48.],
 	["alley",Vector3(92.44,1.65,-4.18),Vector3(89.18,1.39,-8.34),52.],
 	["cloth",Vector3(71.95,2.51,-14.38),Vector3(72.28,2.616,-17.35),31.],
-	["fruit",Vector3(-5.54,1.72,11.43),Vector3(-6,1.55,14.39),46.],
-	["citrus",Vector3(32.23,1.68,11.73),Vector3(32.7,1.56,14.4),46.],
+	["fruit",Vector3(15.1,1.72,14.25),Vector3(15.75,1.34,10.51),52.],
+	["citrus",Vector3(27.48,1.68,14.25),Vector3(26.8,1.34,10.51),52.],
 	["bins",Vector3(94.55,1.46,-20.67),Vector3(96.86,.70,-21.65),36.],
 	["pole",Vector3(90.57,2.38,-2.61),Vector3(89.64,2.61,-6.82),64.],
 	["edge",Vector3(84.02,1.56,2.38),Vector3(86.14,1.05,-.65),53.],
@@ -55,7 +55,10 @@ func _run() -> void:
 			for i in 4:
 				game.life.step(1./60.,game.ground_point,game.BODY_RADIUS,game.camera)
 			game.camera.fov = shot[3]
-			game.camera.look_at_from_position(eye,shot[2],Vector3.UP)
+			if shot[0] in ["fruit","citrus"]:
+				game.camera.look_at_from_position(game.to_global(eye),game.to_global(shot[2]),Vector3.UP)
+			else:
+				game.camera.look_at_from_position(eye,shot[2],Vector3.UP)
 			await snap(shot[0]+suffix)
 		if hour==19: continue
 		for pos in [["walk",74.,-14.87],["shop",72.28,-16.24],["entrance",92.,-6.45],["yard",76.,-24.78],["factory",73.55,39.27]]:

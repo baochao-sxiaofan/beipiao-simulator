@@ -27,9 +27,14 @@ const TORSO_CLOTH := "#7e6554"
 const WOVEN_MATERIALS := ["jacket", "pants", "skirt", "apron", "bag", "bag_front"]
 
 var avatar_model := Avatar.Model.MAN_3
+var arm_clearance := 0.0
 var avatar_age := Avatar.Age.YOUNG_ADULT
 var avatar: Avatar
+var player_rig := true
 var backpack_root: Node3D
+var harness: Node3D
+var thick_outerwear := false
+var padded_coat := false
 
 var wears_backpack := true
 var short_sleeves := false
@@ -81,6 +86,13 @@ func _palette() -> Dictionary:
 
 
 func _ready() -> void:
+	player_rig = player_rig and avatar_model in [Avatar.Model.MAN_3, Avatar.Model.PLAYER_H35]
+	# Leave room for the overshirt and the two wrap aprons when arms swing.
+	match avatar_model:
+		Avatar.Model.QIAO_YA: arm_clearance = .24
+		Avatar.Model.SUN_WENWEN: arm_clearance = .20
+		Avatar.Model.YANG_ZIWEN: arm_clearance = .13
+		Avatar.Model.SHEN_QINGHE: arm_clearance = .055
 	idle_phase = fposmod(absf(float(name.hash())) * 0.00137, TAU)
 	if contour == null:
 		contour = ShaderMaterial.new()
@@ -109,6 +121,7 @@ func _ready() -> void:
 	body = _joint(self, "PelvisAndTorso", Vector3.ZERO)
 	_attach_avatar(palette)
 	if avatar != null:
+		if player_rig: clothing.attach(avatar)
 		_build_driver_joints()
 		if wears_backpack:
 			_build_backpack()
@@ -151,6 +164,7 @@ func _build_driver_joints() -> void:
 func _attach_avatar(palette: Dictionary) -> void:
 	var rig := Avatar.new()
 	rig.name = "ImportedCharacter"
+	rig.player_rig = player_rig
 	add_child(rig)
 	if not rig.setup(avatar_model, avatar_age, Color(palette.jacket), Color(palette.pants), HIP_HEIGHT, _use_shadow_proxy()):
 		rig.queue_free()
@@ -158,20 +172,29 @@ func _attach_avatar(palette: Dictionary) -> void:
 	avatar = rig
 
 
-func set_outfit_colors(shirt: Color, pants: Color) -> void:
-	if wardrobe.has("jacket"):
-		(wardrobe["jacket"] as ShaderMaterial).set_shader_parameter("tint", shirt)
-	if wardrobe.has("pants"):
-		(wardrobe["pants"] as ShaderMaterial).set_shader_parameter("tint", pants)
-	if avatar != null:
-		avatar.set_clothes(shirt, pants)
+var clothing := preload("player_clothing.gd").new()
+
+func equip_piece(slot: String, spec: Dictionary) -> void:
+	if avatar == null: return
+	if clothing.parts.is_empty(): clothing.attach(avatar)
+	clothing.change(slot,spec)
+	if slot=="上衣":
+		thick_outerwear = spec.get("style","") in ["coat","knit","jacket","tee","puffer","long_down","shell","hoodie","wool","suit"]
+		padded_coat = spec.get("style","") in ["puffer","long_down","shell"]
+		if harness:
+			harness.position = Vector3.ZERO
+			harness.scale = Vector3.ONE
+			if padded_coat: harness.scale = Vector3(1.06,1.064,1.82)
+			elif not spec.is_empty(): harness.scale = Vector3(1.04,1.058,1.57)
+	var key: String = {"上衣":"jacket","裤子":"pants","鞋子":"shoes"}[slot]
+	wardrobe[key].set_shader_parameter("tint",Color(spec.get("color",_palette()[key])))
 
 
 func _sync_avatar(hands: Avatar.Hands = Avatar.Hands.RELAXED, use_arm_angles: bool = true) -> void:
 	if avatar != null:
 		var arm_blend := 1.0 if use_arm_angles else stride_weight
 		avatar.follow(body, head, feet, elbows, ANKLE_HEIGHT, FOREARM, body.position.y < 0.69,
-			hands, arm_blend, run_weight * stride_weight * 0.82, torso_euler)
+			hands, arm_blend, run_weight * stride_weight * 0.82, torso_euler, [], [], (1.0-stride_weight) if player_rig else 0.0)
 
 
 func set_ride_mode(mode: RideMode, bike_style: String = "default") -> void:
@@ -340,7 +363,19 @@ func _pose() -> void:
 	var glance := sin(idle_time * 0.42 + idle_phase * 2.1)
 	var idle_mix := 1.0 - stride_weight
 
+	# Hold the supporting leg between shifts. Pause between head turns
+	# and keep breathing in the chest instead of bobbing both knees.
+	var support_side := 0.0
+	if player_rig:
+		var clock := idle_time + idle_phase
+		support_side = clampf(sin(clock*.41+1.08)*2.3,-1,1)
+		support_side = support_side*(1.5-.5*support_side*support_side)
+		breath = sin(clock*1.56+.29*sin(clock*.63))
+		var look := fposmod(clock,16.7)
+		glance = smoothstep(3.4,4.15,look)-smoothstep(5.85,6.9,look)
+		glance -= .77*(smoothstep(11.6,12.3,look)-smoothstep(13.15,14.0,look))
 	var idle_hip_y := HIP_HEIGHT - 0.008 + breath * 0.0018
+	if player_rig: idle_hip_y = HIP_HEIGHT-.011+.003*support_side*support_side
 	var walk_hip := 0.908 - 0.022 * cos((footfall - 0.06) * TAU)
 	var run_hip := 0.892 - 0.034 * cos((footfall - 0.26) * TAU)
 	var hip_y := lerpf(idle_hip_y, lerpf(walk_hip, run_hip, run_weight), stride_weight)
@@ -349,11 +384,13 @@ func _pose() -> void:
 	# walking transfers subtle weight laterally over the wider stance.
 	var stride_sway := -sin(stride_angle) * stride_weight
 	var idle_shift_x := (0.016 + sway * 0.014) * idle_mix
+	if player_rig: idle_shift_x = (.037*support_side+.003*sway)*idle_mix
 	var shift_x := idle_shift_x + stride_sway * lerpf(0.020, 0.008, run_weight)
 	var shift_z := stride_weight * lerpf(0.014, 0.038, run_weight)
 	var shift := Vector3(shift_x, 0.0, shift_z)
 
 	var idle_hip_rot := Vector3(-0.010, 0.032 + sway * 0.018, -0.020 + sway * 0.015)
+	if player_rig: idle_hip_rot = Vector3(-.018,.079+.012*sway,.047*support_side)
 	var move_hip_rot := Vector3(
 		lerpf(0.025, 0.055 + sin(footfall * TAU) * 0.014, run_weight),
 		cos(stride_angle) * lerpf(0.070, 0.085, run_weight),
@@ -365,6 +402,7 @@ func _pose() -> void:
 	var span := gait_speed * stance / (_cadence() * scale.z)
 	var pelvis_half_width := 0.101 if young_woman else 0.094
 	var step_half_width := (0.074 if young_woman else 0.087) * lerpf(1.0, 0.68, run_weight)
+	if player_rig: step_half_width += .034*idle_mix
 	var ankle_targets: Array[Vector3] = []
 	var hips_on_ground: Array[Vector3] = []
 	var foot_pitches: Array[float] = []
@@ -379,6 +417,9 @@ func _pose() -> void:
 		var pitch := step.z * stride_weight
 		var toe_out := side * lerpf(0.112, 0.048, stride_weight)
 		var idle_foot_z := (0.045 if i == 0 else -0.022) * idle_mix
+		if player_rig:
+			idle_foot_z = (.084 if i==0 else .002)*idle_mix
+			toe_out = lerpf(-.207 if i==0 else .141,toe_out,stride_weight)
 		var ankle_height := ANKLE_HEIGHT
 		var toe_reach := TOE_REACH * shoe_length_scale
 		var hip := shift + body.basis * Vector3(side * pelvis_half_width, 0.0, 0.0)
@@ -415,6 +456,8 @@ func _pose() -> void:
 	body.position = Vector3(shift_x, hip_y, shift_z)
 	if avatar != null:
 		var idle_torso := Vector3(0.022 + breath * 0.016, -sway * 0.022, -sway * 0.014)
+		if player_rig:
+			idle_torso = Vector3(-.018-.009*breath,-.105+.027*glance,-.082*support_side)
 		var move_torso := Vector3(
 			lerpf(0.045, 0.125 + sin(footfall * TAU - 0.30) * 0.018, run_weight),
 			-cos(stride_angle) * lerpf(0.130, 0.215, run_weight),
@@ -426,6 +469,9 @@ func _pose() -> void:
 			lerpf(glance * 0.085, cos(stride_angle) * lerpf(0.045, 0.115, run_weight) + turn_lean * 0.85, stride_weight),
 			lerpf(-idle_hip_rot.z * 0.45, -body.rotation.z * 0.50, stride_weight)
 		)
+		if player_rig:
+			var rest_head := Vector3(.061+.006*breath+.018*absf(glance),.018+.184*glance+.009*sway,.027*support_side-.028*glance)
+			head.rotation = rest_head.lerp(head.rotation,stride_weight)
 	else:
 		torso_euler = Vector3.ZERO
 		head.rotation.x = -stride_weight * lerpf(0.030, 0.100, run_weight)
@@ -441,6 +487,10 @@ func _pose() -> void:
 		)
 		backpack_root.position = Vector3(0, 0.035 + pack_lag * 0.020 * stride_weight,
 			-0.018 + clampf(torso_euler.x, 0.0, 0.28) * 0.17)
+		if player_rig:
+			backpack_root.position.z += .035*idle_mix
+			if harness and harness.scale.z>1.:
+				harness.position.z = -.031*idle_mix
 
 	var inv_body := body.basis.transposed()
 	var chest_turn := Basis.from_euler(torso_euler)
@@ -456,11 +506,21 @@ func _pose() -> void:
 		var elbow_flex := lerpf(0.24 - 0.14 * cos(arm_phase - 0.45),
 			1.36 - 0.48 * cos(arm_phase - 0.55), run_weight)
 		var arm_yaw := -side * lerpf(0.03, 0.11 - 0.04 * clampf(-swing, 0.0, 1.0), run_weight)
-		var arm_roll := side * lerpf(0.115, 0.108 + 0.022 * maxf(swing, 0.0), run_weight)
+		var arm_roll := side * (lerpf(0.115, 0.108 + 0.022 * maxf(swing, 0.0), run_weight) + (.107 if padded_coat else (.053 if thick_outerwear else .0)))
+		var drape := arm_clearance
+		arm_roll += side*drape
 		var moving_upper := chest_turn * Basis.from_euler(Vector3(upper_pitch, arm_yaw, arm_roll))
 		var moving_lower := moving_upper * Basis(Vector3.RIGHT, -elbow_flex)
-		var idle_upper := Basis(Quaternion(Vector3.DOWN, (inv_body * Vector3(side * (0.145 + arm_breath * 0.010), -0.985, -side * 0.03 + arm_breath * 0.012)).normalized()))
-		var idle_lower := Basis(Quaternion(Vector3.DOWN, (inv_body * Vector3(-side * 0.01, -0.982, 0.17 + arm_breath * 0.02)).normalized()))
+		var idle_upper := Basis(Quaternion(Vector3.DOWN, (inv_body * Vector3(side * (0.145 + drape + arm_breath * 0.010), -0.985, -side * 0.03 + arm_breath * 0.012)).normalized()))
+		var idle_lower := Basis(Quaternion(Vector3.DOWN, (inv_body * Vector3(-side * (0.01 - drape*.56), -0.982, 0.17 + arm_breath * 0.02)).normalized()))
+		if player_rig:
+			var lag := sin((idle_time+idle_phase)*1.56-.38+side*.15)
+			var ease := side*support_side
+			var clearance := .087 if thick_outerwear else .012
+			var upper := Vector3(side*(.206+clearance+.018*ease+.008*lag),-1,-.086-.026*side+.012*lag)
+			var lower := Vector3(-side*(.021+.016*ease-clearance*.45),-1,.298-.050*side+.018*lag)
+			idle_upper = Basis(Quaternion(Vector3.DOWN,(inv_body*upper).normalized()))
+			idle_lower = Basis(Quaternion(Vector3.DOWN,(inv_body*lower).normalized()))
 		shoulders[i].basis = idle_upper.slerp(moving_upper, stride_weight)
 		elbows[i].basis = shoulders[i].basis.transposed() * idle_lower.slerp(moving_lower, stride_weight)
 		if i < trouser_skins.size():
@@ -604,8 +664,12 @@ func _build_uniform_shirt() -> void:
 
 func _build_backpack() -> void:
 	backpack_root = _joint(body, "Backpack", Vector3(0, 0.035, -0.018))
-	_backpack_strap(-1.0)
-	_backpack_strap(1.0)
+	if player_rig:
+		harness = _joint(backpack_root,"ShoulderStraps",Vector3.ZERO)
+		for side in [-1.0,1.0]: _padded_strap(side)
+	else:
+		_backpack_strap(-1.0)
+		_backpack_strap(1.0)
 	_shell(backpack_root, "CanvasBackpack", [
 		Vector4(0.095, 0.104, 0.068, -0.172), Vector4(0.116, 0.139, 0.083, -0.182),
 		Vector4(0.159, 0.160, 0.091, -0.193), Vector4(0.274, 0.160, 0.093, -0.201),
@@ -641,6 +705,38 @@ func _build_backpack() -> void:
 	_box(backpack_root, Vector3(-0.051, 0.388, -0.288), Vector3(0.090, 0.049, 0.015), "bag_patch")
 	for i in range(4):
 		_box(backpack_root, Vector3(-0.074 + i * 0.015, 0.389, -0.297), Vector3(0.010, 0.008, 0.003), "bag_edge")
+
+
+# A continuous flat ribbon over each shoulder, with the webbing narrowing
+# below the buckle. The pack rotates with the spine, not with the upper arm.
+func _padded_strap(side: float) -> void:
+	var path: Array[Vector3] = [
+		Vector3(.097,.456,-.162),Vector3(.115,.507,-.105),
+		Vector3(.122,.539,-.057),Vector3(.124,.550,-.016),
+		Vector3(.123,.546,.023),Vector3(.119,.533,.068),
+		Vector3(.111,.505,.109),Vector3(.108,.442,.127),
+		Vector3(.112,.371,.135),Vector3(.122,.298,.127),
+		Vector3(.143,.216,.091),Vector3(.16,.164,.036),
+		Vector3(.166,.146,-.048),Vector3(.143,.166,-.155)]
+	var ribbon := SurfaceTool.new()
+	ribbon.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in path.size()-1:
+		for corner in [0,1,2,0,2,3,2,1,0,3,2,0]:
+			var j := i+int(corner>=2)
+			var p := path[j]
+			p.x *= side
+			var edge := (1.0 if corner in [1,2] else -1.0)*(.019 if j<=8 else .012)
+			var roll := smoothstep(8,11,j)*PI*.5
+			p.x += edge*cos(roll)
+			p.y += edge*sin(roll)
+			ribbon.set_uv(Vector2(p.x,p.y))
+			ribbon.set_color(Color.WHITE)
+			ribbon.add_vertex(p)
+	ribbon.generate_normals()
+	_piece(harness,Vector3.ZERO,Vector3.ONE,"straps",ribbon.commit())
+	var clip := Vector3(side*.112,.37,.136)
+	_box(harness,clip,Vector3(.043,.03,.009),"hardware")
+	_box(harness,clip+Vector3(0,0,.005),Vector3(.031,.017,.004),"bag_edge")
 
 
 func _backpack_strap(side: float) -> void:

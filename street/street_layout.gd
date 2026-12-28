@@ -1,6 +1,10 @@
 @tool
 extends RefCounted
 
+# Plan coordinates are shared by roads, lots, paths, interactions and the map.
+# Only horizontal distances change. Heights and character rigs stay in metres.
+const METRES_PER_UNIT := 0.82
+const CITY_SCALE := Vector3(METRES_PER_UNIT, 1.0, METRES_PER_UNIT)
 const LIMITS := Rect2(-172.0, -116.0, 308.0, 241.0)
 const LEGACY_LIMITS := Rect2(-118.0, -48.0, 254.0, 106.0)
 const SPAWN := Vector2(-10.4, -2.50)
@@ -13,7 +17,9 @@ const REAR_WALL_LINE := -18.20
 const ROAD_NORTH_EDGE := 0.0
 const ROAD_SOUTH_EDGE := 8.90
 const SIDEWALK_BACK_EDGE := -6.30
-const RIVER_STALL_X := {"RiverOrchard":-6.0,"RiverCitrus":32.7}
+const RIVER_STALL_X := {"RiverOrchard":15.75,"RiverCitrus":26.8}
+const NIGHT_ROW_Z := 10.51
+const NIGHT_PITCH := Vector2(5.1, 12.05)
 const RIVER_TABLE_X := [-32.0,12.5]
 const RIVER_NORTH_EDGE := 15.95
 const RIVER_SOUTH_EDGE := 22.95
@@ -117,16 +123,38 @@ const NORTH_ROADS: Array[Rect2] = [WEST_NORTH_ROAD, JIANSHE_ROAD, BRANCH_NORTH_R
 const SOUTH_ROADS: Array[Rect2] = [WEST_SOUTH_ROAD, BINJIANG_SOUTH_ROAD, BRANCH_SOUTH_ROAD, XINCHENG_AVENUE]
 const SOUTH_JOIN := Rect2(ROAD_END_WEST, 55.30, JUNCTION_EAST + 3.80 - ROAD_END_WEST, 1.20)
 
-const LABOR_MARKET := Rect2(-10.0, -108.0, 59.0, 46.0)
-const LABOR_RESERVED_SITE := Rect2(-93.0, -108.0, 79.0, 46.0)
-const LABOR_HALL := Rect2(24.0, -104.0, 24.0, 27.0)
-const LABOR_HALL_ENTRY := Vector2(36.0, LABOR_HALL.end.y)
-const LABOR_JOB_BOARD := Vector2(6.0, -104.0)
-const LABOR_HALL_COUNTER := Vector2(36.0, -99.4)
-const LABOR_KIOSK := Vector2(15.5, -95.7)
-const LABOR_BREAKFAST := Vector2(-5.5, -74.0)
-const LABOR_SHELTER := Vector2(-4.2, -91.0)
-const LABOR_STORE_ROW := Rect2(-9.0, -69.0, 29.4, 5.8)
+class MarketPlan:
+	static func booth_center(index: int) -> Vector2:
+		return LABOR_HALL.position + Vector2(15.37 + (index % 2) * 3.81, 9.0 + floorf(index / 2.0) * 3.1)
+
+	const LABOR_MARKET := Rect2(-10.0, -108.0, 59.0, 46.0)
+	const LABOR_HALL := Rect2(24.0, -104.0, 24.0, 27.0)
+	const LABOR_HALL_ENTRY := Vector2(36.0, LABOR_HALL.end.y)
+	const LABOR_GATE := Vector2(LABOR_HALL_ENTRY.x, -63.95)
+	const LABOR_JOB_BOARD := Vector2(6.0, -104.0)
+	const LABOR_HALL_COUNTER := Vector2(36.0, -99.4)
+	const LABOR_KIOSK := Vector2(15.5, -95.7)
+	const LABOR_BREAKFAST := Vector2(-5.5, -74.0)
+	const LABOR_SHELTER := Vector2(-4.2, -91.0)
+	const LABOR_STORE_ROW := Rect2(-9.0, -69.0, 29.4, 5.8)
+
+const MARKET_OFFSET := Vector2(76,0)
+const MARKET_GROUND := Rect2(65.3,-116,65,56)
+const LABOR_RESERVED_SITE := Rect2(-30,-108,79,46)
+const SITE := Vector2(43,-60.5)
+const LUNCH := Vector2(37,-60.5)
+const LODGING := Vector2(95.6,-36)
+const HOSPITAL := Vector2(-43,-60.5)
+const LABOR_MARKET := Rect2(MarketPlan.LABOR_MARKET.position+MARKET_OFFSET,MarketPlan.LABOR_MARKET.size)
+const LABOR_HALL := Rect2(MarketPlan.LABOR_HALL.position+MARKET_OFFSET,MarketPlan.LABOR_HALL.size)
+const LABOR_HALL_ENTRY := MarketPlan.LABOR_HALL_ENTRY+MARKET_OFFSET
+const LABOR_GATE := MarketPlan.LABOR_GATE+MARKET_OFFSET
+const LABOR_JOB_BOARD := MarketPlan.LABOR_JOB_BOARD+MARKET_OFFSET
+const LABOR_HALL_COUNTER := MarketPlan.LABOR_HALL_COUNTER+MARKET_OFFSET
+const LABOR_KIOSK := MarketPlan.LABOR_KIOSK+MARKET_OFFSET
+const LABOR_BREAKFAST := MarketPlan.LABOR_BREAKFAST+MARKET_OFFSET
+const LABOR_SHELTER := MarketPlan.LABOR_SHELTER+MARKET_OFFSET
+const LABOR_STORE_ROW := Rect2(MarketPlan.LABOR_STORE_ROW.position+MARKET_OFFSET,MarketPlan.LABOR_STORE_ROW.size)
 const NIGHTLIFE_QUARTER := Rect2(-24.0, 58.0, 74.0, 52.0)
 const NIGHTLIFE_CENTER_X := 11.0
 const NIGHTLIFE_WALK := Rect2(5.5, WENMING_WALK_END, 11.0, XINCHENG_AVENUE_Z.x - WENMING_WALK_END)
@@ -167,8 +195,8 @@ const VILLAGE_INFILL := [ # footprint, storeys
 	[Rect2(65.96, -50.88, 5.75, 5.82), 3],
 	[Rect2(72.18, -51.44, 5.25, 6.91), 4],
 	[Rect2(77.74, -50.60, 4.86, 5.58), 2],
-	[Rect2(86.30, -59.10, 6.67, 5.44), 4],
-	[Rect2(93.23, -59.24, 6.42, 5.76), 3],
+	[Rect2(82.36, -59.10, 6.67, 5.44), 4],
+	[Rect2(96.25, -59.24, 6.42, 5.76), 3],
 	[Rect2(103.83, -52.15, 5.77, 5.83), 2],
 	[Rect2(110.12, -51.72, 6.23, 6.77), 4],
 	[Rect2(103.79, -45.22, 5.67, 5.08), 3],
@@ -299,6 +327,7 @@ static func playable(at: Vector2, radius: float) -> bool:
 	# Join overlapping surfaces before shrinking the outline for the player's radius.
 	if SCHOOL_LINK.grow(-radius).has_point(at) or SCHOOL_NORTH_WALK.grow(-radius).has_point(at):
 		return true
+	if Rect2(64,-113,66,67).grow(-radius).has_point(at): return true
 	if NORTH_EXPANSION.grow(-radius).has_point(at) or WEST_NORTH_LINK.grow(-radius).has_point(at) or NORTH_PASSAGE.grow(-radius).has_point(at):
 		return true
 	if SOUTH_EXPANSION.grow(-radius).has_point(at) or NIGHTLIFE_NORTH_APPROACH.grow(-radius).has_point(at):
@@ -318,7 +347,7 @@ static func expansion_ground_height(at: Vector2) -> float:
 			return EXPANSION_ROAD_HEIGHT
 	if WEST_NORTH_LINK.has_point(at) and at.x >= WEST_ROAD_WEST and at.x <= WEST_ROAD_EAST:
 		return EXPANSION_ROAD_HEIGHT
-	if NORTH_EXPANSION.has_point(at) or WEST_NORTH_LINK.has_point(at) or SOUTH_EXPANSION.has_point(at):
+	if MARKET_GROUND.has_point(at) or NORTH_EXPANSION.has_point(at) or WEST_NORTH_LINK.has_point(at) or SOUTH_EXPANSION.has_point(at):
 		return EXPANSION_WALK_HEIGHT
 	return -1.0
 
@@ -344,6 +373,9 @@ static func signal_at(time: float) -> SignalPhase:
 
 
 static func location_name(at: Vector2) -> String:
+	if MARKET_GROUND.has_point(at): return "兴华人力资源市场"
+	if SITE.distance_to(at)<5: return "客运站工地"
+	if HOSPITAL.distance_to(at)<5: return "兴华医院"
 	if SCHOOL_LINK.has_point(at):
 		return "学文路"
 	if NORTH_EXPANSION.has_point(at) or WEST_NORTH_LINK.has_point(at):

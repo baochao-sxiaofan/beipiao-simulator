@@ -6,13 +6,14 @@ const Ink = preload("res://street/character_ink.gdshader")
 const DIRECTORY := "res://street/avatars/"
 const SIDES := ["Right", "Left"]
 
-enum Model { MAN_1, MAN_2, MAN_3, WOMAN_1, WOMAN_2, WOMAN_3, QIAO_YA, YANG_ZIWEN }
+enum Model { MAN_1, MAN_2, MAN_3, WOMAN_1, WOMAN_2, WOMAN_3, QIAO_YA, YANG_ZIWEN, SHEN_QINGHE, SUN_WENWEN, PLAYER_H35 }
 enum Age { YOUNG_ADULT, MIDDLE_AGED, ELDERLY }
 enum Hands { RELAXED, UPRIGHT_GRIP, OVER_TABLE, PHONE_LEFT }
 
 const FILES := [
 	"asian_m_1_casual.glb", "asian_m_2_casual.glb", "asian_m_3_casual.glb",
-	"asian_f_1_casual.glb", "asian_f_2_casual.glb", "asian_f_3_casual.glb", "qiao_ya.glb", "yang_ziwen.glb"
+	"asian_f_1_casual.glb", "asian_f_2_casual.glb", "asian_f_3_casual.glb",
+	"h35/qiao_ya.glb", "h35/yang_ziwen.glb", "h35/shen_qinghe.glb", "h35/sun_wenwen.glb", "h35/player.glb"
 ]
 
 class Limb:
@@ -48,6 +49,7 @@ var to_skeleton: Transform3D
 var elder_face := 0.0
 var default_pelvis: float
 var lower_clavicles := true
+var player_rig := false
 var finger_flex: Dictionary[int, Array] = {}
 var finger_phone: Dictionary[int, Quaternion] = {}
 var finger_side: Dictionary[int, int] = {}
@@ -96,11 +98,12 @@ func setup(model: Model, age: Age, shirt: Color, trousers: Color, driver_hip: fl
 			push_error("Character is missing limb bones in " + path)
 			return false
 	elder_face = 1.0 if age == Age.ELDERLY else 0.07 if age == Age.MIDDLE_AGED else 0.0
-	# Qiao Ya's and Yang Ziwen's shoulders are already lowered in the bind pose.
-	lower_clavicles = model != Model.QIAO_YA and model != Model.YANG_ZIWEN
+	# H3.5 characters have a relaxed A-pose and their own baked clothing.
+	var custom := model in [Model.QIAO_YA, Model.YANG_ZIWEN, Model.SHEN_QINGHE, Model.SUN_WENWEN, Model.PLAYER_H35]
+	lower_clavicles = not custom
 	_cache_finger_poses()
 	_set_running_grip(0.0)
-	_materials(imported, shirt, trousers, model == Model.QIAO_YA or model == Model.YANG_ZIWEN, use_shadow_proxy)
+	_materials(imported, shirt, trousers, custom, use_shadow_proxy)
 	if use_shadow_proxy:
 		_add_shadow_proxy()
 	return true
@@ -160,7 +163,7 @@ func _arm(side: String) -> Limb:
 func follow(body: Node3D, head: Node3D, ankles: Array[Node3D], elbows: Array[Node3D],
 		driver_ankle: float, driver_forearm: float, seated: bool, hands: Hands, gait_blend: float,
 		running_grip: float, torso_euler: Vector3 = Vector3.ZERO, ride_grips: Array[Vector3] = [],
-		ride_axes: Array[Vector3] = []) -> void:
+		ride_axes: Array[Vector3] = [], idle: float = 0.0) -> void:
 	var body_pose := body.transform
 	var pelvis := rest[hips_id]
 	pelvis.origin += body_pose.origin - Vector3.UP * default_pelvis
@@ -197,6 +200,7 @@ func follow(body: Node3D, head: Node3D, ankles: Array[Node3D], elbows: Array[Nod
 
 	var hd_offset := rest[parent_id].basis.inverse() * (rest[head_id].origin - rest[parent_id].origin)
 	var head_pose := Transform3D(chest_basis * head_rot * rest[head_id].basis, parent_pose.origin + parent_pose.basis * hd_offset)
+	head_pose.origin -= chest_basis.z * (.013*idle)
 	_set_pose(head_id, head_pose)
 
 	var spine_top_id: int = hips_id if spine_ids.is_empty() else spine_ids[spine_ids.size() - 1]
@@ -227,6 +231,8 @@ func follow(body: Node3D, head: Node3D, ankles: Array[Node3D], elbows: Array[Nod
 			# Compensate for T-pose rest clavicles & add anatomical scapular elevation + protraction.
 			var roll := (-side_sign * 0.26 if lower_clavicles else 0.0) - side_sign * arm_elev * (0.05 if using_bars else 0.15)
 			var drop := (-0.010 if lower_clavicles else 0.0) + arm_elev * 0.014 - (0.016 if using_bars else 0.0)
+			drop -= idle*(.009+side_sign*torso_euler.z*.038)
+			roll -= side_sign*.035*idle
 			var clav_local := Basis.from_euler(Vector3(0.0, -side_sign * arm_fwd * 0.12, roll))
 			var cl_offset := rest[spine_top_id].basis.inverse() * (rest[clav_id].origin - rest[spine_top_id].origin)
 			_set_pose(clav_id, Transform3D(chest_basis * clav_local * rest[clav_id].basis,
@@ -255,11 +261,16 @@ func follow(body: Node3D, head: Node3D, ankles: Array[Node3D], elbows: Array[Nod
 			else:
 				reach[0] = reach[0].slerp(animated[0], gait_blend)
 				reach[1] = reach[1].slerp(animated[1], gait_blend)
-		_follow_arm(i, shoulder, reach, chest_basis, hands)
+		_follow_arm(i, shoulder, reach, chest_basis, hands,Vector3.ZERO,idle)
 	if hands == Hands.PHONE_LEFT:
 		_set_hand_grips(0.10, 0.0, true)
 	else:
 		_set_running_grip(running_grip)
+
+
+func head_frame() -> Transform3D:
+	var pose := _pose(head_id)
+	return Transform3D(pose.basis * rest[head_id].basis.inverse(), pose.origin)
 
 
 func head_attachment() -> Vector3:
@@ -296,10 +307,18 @@ func _cache_finger_poses() -> void:
 				var axis := rest[bone].basis.inverse() * direction.cross(palm).normalized()
 				if axis.length_squared() > 0.05:
 					var flex: float = [0.16, 0.29, 0.17][i - 1]
+					if player_rig:
+						flex = [.19,.32,.135][i-1]*{"Index":.92,"Middle":1.09,"Ring":1.24,"Pinky":1.35}[digit]
 					var grip: float = [1.38, 1.52, 1.15][i - 1]
 					# Phone-cradle curl: wrap 4 fingers snugly around the back and outer edge of the phone.
 					var phone_ang: float = ([0.48, 1.12, 0.72] if is_pinky else [0.38, 1.08, 0.76])[i - 1]
 					_cache_finger_rotation(bone, axis.normalized(), flex, grip, side_idx, phone_ang)
+					if player_rig and i==1:
+						# Bring the relaxed fingertips toward the middle finger.
+						# Leave the phone and grip targets untouched.
+						var inward: float = {"Index":.051,"Middle":.0,"Ring":-.045,"Pinky":-.112}[digit]
+						var spread_axis := rest[bone].basis.inverse()*direction.cross(across).normalized()
+						finger_flex[bone][0] = finger_flex[bone][0]*Quaternion(spread_axis.normalized(),inward)
 		var thumb2 := skeleton.find_bone(side + "HandThumb2")
 		var thumb3 := skeleton.find_bone(side + "HandThumb3")
 		var thumb4 := skeleton.find_bone(side + "HandThumb4")
@@ -308,19 +327,19 @@ func _cache_finger_poses() -> void:
 			var thumb_in := (rest[index].origin - rest[thumb].origin).normalized() if lower_clavicles else (palm * 0.92 + Vector3.BACK * 0.39).normalized()
 			var thumb_axis := rest[thumb].basis.inverse() * thumb_ray.cross(thumb_in)
 			if thumb_axis.length_squared() > 0.05:
-				_cache_finger_rotation(thumb, thumb_axis.normalized(), 0.04, 0.56, side_idx, 1.08)
+				_cache_finger_rotation(thumb, thumb_axis.normalized(), .38 if player_rig else .04, 0.56, side_idx, 1.08)
 		if thumb2 >= 0 and thumb3 >= 0:
 			var t2_dir := (rest[thumb3].origin - rest[thumb2].origin).normalized()
 			var t2_in := (rest[middle].origin - rest[thumb2].origin).normalized() if lower_clavicles else palm
 			var t2_axis := rest[thumb2].basis.inverse() * t2_dir.cross(t2_in)
 			if t2_axis.length_squared() > 0.05:
-				_cache_finger_rotation(thumb2, t2_axis.normalized(), 0.06, 0.65, side_idx, 0.42)
+				_cache_finger_rotation(thumb2, t2_axis.normalized(), .12 if player_rig else .06, 0.65, side_idx, 0.42)
 		if thumb3 >= 0 and thumb4 >= 0:
 			var t3_dir := (rest[thumb4].origin - rest[thumb3].origin).normalized()
 			var t3_in := (rest[middle].origin - rest[thumb3].origin).normalized() if lower_clavicles else palm
 			var t3_axis := rest[thumb3].basis.inverse() * t3_dir.cross(t3_in)
 			if t3_axis.length_squared() > 0.05:
-				_cache_finger_rotation(thumb3, t3_axis.normalized(), 0.06, 0.72, side_idx, 0.20)
+				_cache_finger_rotation(thumb3, t3_axis.normalized(), .10 if player_rig else .06, 0.72, side_idx, 0.20)
 
 
 func _cache_finger_rotation(bone: int, axis: Vector3, relaxed_angle: float, grip_angle: float,
@@ -367,7 +386,7 @@ func _follow_leg(limb: Limb, target: Vector3, forward: Vector3, foot_delta: Basi
 
 
 func _follow_arm(side: int, shoulder: Vector3, reach: Array[Vector3], chest: Basis, hands: Hands,
-		grip_axis: Vector3 = Vector3.ZERO) -> void:
+		grip_axis: Vector3 = Vector3.ZERO, idle: float = 0.0) -> void:
 	var arm := arms[side]
 	var across := lerpf(1.0, -1.0, float(side))
 	var direction := reach[1].normalized()
@@ -389,11 +408,14 @@ func _follow_arm(side: int, shoulder: Vector3, reach: Array[Vector3], chest: Bas
 		var grip := chest.y if hands == Hands.UPRIGHT_GRIP else chest.x * across
 		var usable := grip - direction * grip.dot(direction)
 		thumbward = neutral_thumb.lerp(grip, smoothstep(0.17, 0.68, usable.length()))
+	thumbward = Basis(direction,-across*.19*idle)*thumbward
 	var forearm := _segment_axes(reach[1], thumbward)
 	var upper_arm := _segment_axes(reach[0], -chest.z)
 	_set_pose(arm.upper, Transform3D(upper_arm * arm.top_axes, shoulder))
 	_set_pose(arm.lower, Transform3D(forearm * arm.lower_axes, shoulder + reach[0]))
 	var wrist_basis := forearm * arm.relaxed
+	if idle>0.0:
+		wrist_basis = Basis(chest.x,.14*idle)*Basis(chest.z,-across*.058*idle)*wrist_basis
 	if hands == Hands.PHONE_LEFT and side == 1:
 		# Turn the left wrist gently inward toward her face so the screen faces her eyes cleanly.
 		wrist_basis = Basis(forearm.z, -0.26) * wrist_basis
@@ -446,11 +468,14 @@ func _materials(imported: Node3D, shirt: Color, trousers: Color, use_imported_ma
 		if use_shadow_proxy:
 			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			part.visibility_range_end = 34.0
-		# Qiao Ya's materials carry her skin, outfit and chiffon transparency in the GLB.
+		# Keep the character's own skin and outfit atlas.
 		if use_imported_materials:
 			continue
 		if part.name.begins_with("H_DDS"):
 			part.material_overlay = outline
+			if player_rig:
+				part.material_overlay = outline.duplicate()
+				part.material_overlay.set_shader_parameter("ink_width",.00105)
 			if elder_face == 1.0:
 				part.mesh = _older_face(part.mesh as ArrayMesh)
 		_apply_palette(part,shirt,trousers)
@@ -466,7 +491,7 @@ func _apply_palette(part: MeshInstance3D, shirt: Color, trousers: Color) -> void
 		var original := part.mesh.surface_get_material(slot) as BaseMaterial3D
 		if original == null or original.albedo_texture == null:
 			continue
-		var key := [original, shirt, trousers, elder_face]
+		var key := [original, shirt, trousers, elder_face, player_rig]
 		var material: ShaderMaterial
 		if material_cache.has(key):
 			material = material_cache[key]
@@ -475,8 +500,8 @@ func _apply_palette(part: MeshInstance3D, shirt: Color, trousers: Color) -> void
 			material.shader = two_sided_hair if hair else Surface
 			material.set_shader_parameter("tint", Color.WHITE)
 			material.set_shader_parameter("finish", 6)
-			material.set_shader_parameter("grain", 0.14)
-			material.set_shader_parameter("patina_strength", 0.65)
+			material.set_shader_parameter("grain", .07 if player_rig else .14)
+			material.set_shader_parameter("patina_strength", .36 if player_rig else .65)
 			material.set_shader_parameter("shadow_hatching", 0.58)
 			material.set_shader_parameter("patina_texture", Patina)
 			material.set_shader_parameter("local_patina", true)
@@ -488,14 +513,6 @@ func _apply_palette(part: MeshInstance3D, shirt: Color, trousers: Color) -> void
 			material.set_shader_parameter("avatar_age", elder_face)
 			material_cache[key] = material
 		part.set_surface_override_material(slot, material)
-
-
-func set_clothes(shirt: Color, trousers: Color) -> void:
-	# Bind a palette from the same cache used by the initial outfit. Never
-	# change the shared uniforms on another character with the same model.
-	for part: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
-		if part.mesh!=null and part.get_surface_override_material_count()>0:
-			_apply_palette(part,shirt,trousers)
 
 
 func _older_face(source: ArrayMesh) -> ArrayMesh:

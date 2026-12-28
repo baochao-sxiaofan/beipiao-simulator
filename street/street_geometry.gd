@@ -356,7 +356,12 @@ func finish_section() -> void:
 			for i in instances.instance_count:
 				instances.set_instance_transform(i, entry.forms[i] * template.transform)
 			var group := MultiMeshInstance3D.new()
-			if asset in ["wheelie_black","wheelie_green","sorting_bin","village_powerpole","avenue_powerpole"]:
+			var bin_keys := {"wheelie_green":"BinGreen","wheelie_black":"BinCharcoal","sorting_bin":"BinBlue"}
+			if bin_keys.has(asset):
+				var bin_material: Material = instances.mesh.surface_get_material(0)
+				materials[bin_keys[asset]] = bin_material
+				group.material_override = bin_material
+			if asset in ["village_powerpole","avenue_powerpole"]:
 				group.material_override = _curb_material(instances.mesh.surface_get_material(0))
 			group.name = asset
 			group.multimesh = instances
@@ -704,9 +709,6 @@ func build_sedan(at: Vector3, color: Color, yaw: float, moving: bool,
 		variant = posmod(color_and_position, SEDAN_ASSETS.size())
 	var body_node := DistrictModels.place(section, SEDAN_ASSETS[variant], Transform3D(frame, at))
 	DistrictModels.finish_car(body_node, color)
-	var sport := variant == SedanStyle.SPORT
-	_place_car_wheels(at, frame, "sport_wheel" if sport else "car_wheel", Vector2(-1.36, 1.40),
-		SEDAN_WHEEL_RADIUS, 0.805 if sport else 0.795, moving)
 
 
 func build_van(at: Vector3, shell_key: String, _seams_key: String, _glass_key: String,
@@ -722,22 +724,6 @@ func build_van(at: Vector3, shell_key: String, _seams_key: String, _glass_key: S
 				van_color = t as Color
 	var van_node := DistrictModels.place(section, "van_body", Transform3D(frame, at))
 	DistrictModels.finish_car(van_node, van_color)
-	_place_car_wheels(at, frame, "van_wheel", Vector2(-1.18, 1.24), VAN_WHEEL_RADIUS, 0.665, moving)
-
-
-func _place_car_wheels(at: Vector3, frame: Basis, asset: String, axles: Vector2, radius: float,
-		half_track: float, moving: bool) -> void:
-	var wheel_basis := frame * Basis(Vector3.RIGHT, PI * 0.5)
-	for side: float in [-1.0, 1.0]:
-		for wx: float in [axles.x, axles.y]:
-			var wheel := DistrictModels.place(section, asset,
-				Transform3D(wheel_basis, at + frame * Vector3(wx, radius, side * half_track)))
-			for mesh: MeshInstance3D in wheel.find_children("*", "MeshInstance3D", true, false):
-				if not String(mesh.name).contains("Tyre"):
-					mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-					mesh.visibility_range_end = 24.0
-			if moving:
-				wheel.name = "RollingWheel%d%d" % [int(wx > 0.0), int(side > 0.0)]
 
 
 func build_potted_plant(at: Vector3, h: float, pot_key: String, trunk_key: String,
@@ -1276,7 +1262,7 @@ func build_corner_trash_bin(at: Vector3, yaw: float, _blue_key: String, _green_k
 	var frame := Basis(Vector3.UP,yaw)
 	model_batch("sorting_bin",at,frame,42.,true)
 	for side in [-1.,1.]:
-		_bin_stencil(at+frame*Vector3(.198*side,.402,.169),frame,2 if side<0 else 0,.228)
+		_bin_stencil(at+frame*Vector3(.198*side,.402,0.2142),frame,2 if side<0 else 0,.228)
 	var reach := absf(cos(yaw)) * 0.46 + absf(sin(yaw)) * 0.22
 	var depth := absf(sin(yaw)) * 0.46 + absf(cos(yaw)) * 0.22
 	solid(at.x - reach, at.x + reach, at.z - depth, at.z + depth)
@@ -1289,7 +1275,7 @@ func build_wheeled_trash_bin(at: Vector3, yaw: float, body_key: String, _lid_key
 	model_batch(model,at,frame,42.,true)
 	if not label_text.is_empty():
 		var category := 2 if label_text=="可回收物" else (1 if label_text=="厨余垃圾" else 0)
-		_bin_stencil(at+frame*Vector3(0,.547,.288),frame*Basis(Vector3.RIGHT,.0852),category,.315)
+		_bin_stencil(at+frame*Vector3(0,.547,0.2925),frame*Basis(Vector3.RIGHT,.0852),category,.315)
 	var reach := absf(cos(yaw)) * 0.34 + absf(sin(yaw)) * 0.39
 	var depth := absf(sin(yaw)) * 0.34 + absf(cos(yaw)) * 0.39
 	solid(at.x - reach, at.x + reach, at.z - depth, at.z + depth)

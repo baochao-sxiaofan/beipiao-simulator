@@ -44,6 +44,7 @@ func click(x: int, y: int, code := MOUSE_BUTTON_LEFT) -> void:
 func _run() -> void:
 	game = Map.instantiate()
 	root.add_child(game)
+	game.dialogue.set_hour_for_test(14)
 	game.set_physics_process(false)
 	await settle()
 	var d := game.dialogue
@@ -61,9 +62,11 @@ func _run() -> void:
 	check(p.app==Phone.App.HOME,"gesture bar returns to desktop")
 	await click(-80,450)
 	check(not d.is_open(),"outside tap closes device")
+	d.set_hour_for_test(18)
 	d.talk_to(People.PEOPLE.RiverOrchard)
 	d._generic_reply(d.person.chat)
 	d.dismiss()
+	d.set_hour_for_test(14)
 	d.toggle_phone()
 	await settle()
 	check(p.we_badge.visible and p.we_badge.text=="1","only met characters are counted")
@@ -181,34 +184,43 @@ func _run() -> void:
 		root.push_input(escape,true)
 		await settle()
 	check(game.tour==null and game.hud.visible and p.visible and rental.pending==0,"tour returns to listing detail")
-	await click(305,673)
+	var purchase_button: Button
+	for b: Button in p.list.find_children("*","Button",true,false):
+		if b.text=="购买房屋": purchase_button=b
+	if purchase_button:
+		p.scroll.ensure_control_visible(purchase_button)
+		await settle()
+		var center := p.screen.get_global_transform_with_canvas().affine_inverse() * (purchase_button.get_global_transform_with_canvas() * (purchase_button.size*.5))
+		await click(roundi(center.x),roundi(center.y))
 	check(p.list.find_children("*","Button",true,false).any(
 		func(b:Button) -> bool: return "还差" in b.text and b.disabled),"purchase confirmation when funds are low")
 	p.go_back()
 	await settle()
+	d.cash = 1000
 	var before := d.cash
 	rental.sign_lease(0)
 	rental.sign_lease(0)
-	check(rental.active() and d.cash==before-450 and rental.end_day==31,"rent once, no duplicate charge")
+	check(rental.active() and d.cash==before-600 and rental.end_day==31,"rent once, no duplicate charge")
 	rental.detail(1)
 	rental.sign_lease(1)
-	check(d.cash==before-450 and rental.unit==0,"no overlapping rentals")
+	check(d.cash==before-600 and rental.unit==0,"no overlapping rentals")
 	rental.detail(0)
 	rental.sign_lease(0)
-	check(rental.end_day==31 and d.cash==before-450,"no credit for renewals")
+	check(rental.end_day==31 and d.cash==before-600,"no credit for renewals")
 	d.cash = 6000
 	rental.detail(0)
 	rental.sign_lease(0)
-	check(rental.end_day==61 and d.cash==5550,"renew remaining term")
+	check(rental.end_day==61 and d.cash==5400,"renew remaining term")
 	game.stamina = 0
 	game.stamina_exhausted = true
 	game.actor.set_ride_mode(Actor.RideMode.BICYCLE)
 	game.rented_shared_bike = true
 	await settle()
 	var hunger := game.hunger
+	var slept := 1920.0-d.minutes_of_day
 	rental._rest_offer()
 	rental.rest()
-	check(d.day==2 and d.time_text()=="08:00" and game.hunger==hunger-16 and
+	check(d.day==2 and d.time_text()=="08:00" and is_equal_approx(game.hunger,hunger-slept/24.0) and
 		game.stamina==game._current_max_stamina() and not game.stamina_exhausted,"rest until morning")
 	check(game.actor.ride_mode==Actor.RideMode.FOOT and not game.rented_shared_bike and
 		game.ground_point.distance_to(rental.ROOMS[0].door)<=1,"return to Dongxiang on foot")

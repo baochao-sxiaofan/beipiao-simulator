@@ -49,6 +49,7 @@ func set_render_culled(culled: bool) -> void:
 
 
 func _ready() -> void:
+	player_rig = false
 	tempo = .91 + float(posmod(hash(name), 21)) * .009
 	wears_backpack = false
 	short_sleeves = role in [Role.TEA_CLERK, Role.PROMOTER]
@@ -64,7 +65,7 @@ func _ready() -> void:
 		shoe_width_scale = 0.88
 		shoe_length_scale = 0.92
 	super._ready()
-	var custom_avatar := avatar != null and avatar_model in [Avatar.Model.QIAO_YA, Avatar.Model.YANG_ZIWEN]
+	var custom_avatar := avatar != null and avatar_model in [Avatar.Model.QIAO_YA, Avatar.Model.YANG_ZIWEN, Avatar.Model.SUN_WENWEN, Avatar.Model.SHEN_QINGHE]
 	if not custom_avatar and role in [Role.TEA_CLERK, Role.PROMOTER, Role.FLORIST, Role.VENDOR, Role.GRILL_COOK, Role.NOODLE_OWNER, Role.FRUIT_SELLER]:
 		_build_apron()
 	if role == Role.PROMOTER:
@@ -77,7 +78,7 @@ func _ready() -> void:
 		Role.PROMOTER:
 			_build_leaflets()
 		Role.BOUTIQUE_CLERK:
-			_box(body, Vector3(-0.088, 0.376, 0.127), Vector3(0.055, 0.025, 0.008), "paper")
+			if not custom_avatar: _box(body, Vector3(-0.088, 0.376, 0.127), Vector3(0.055, 0.025, 0.008), "paper")
 		Role.REALTY_AGENT:
 			_box(body, Vector3(-0.088, 0.370, 0.128), Vector3(0.056, 0.032, 0.009), "paper")
 		Role.FLORIST:

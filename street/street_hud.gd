@@ -2,15 +2,15 @@ extends CanvasLayer
 
 const Typeface = preload("res://scripts/typeface.gd")
 const Minimap = preload("res://street/street_minimap.gd")
-const PAPER := Color(0.086, 0.145, 0.125, 0.93)
+const PAPER := Color(0.05, 0.05, 0.045, 0.95)
 const TRACK := Color(0.085, 0.078, 0.072, 0.95)
 const TRACK_POTENTIAL := Color(0.24, 0.22, 0.19, 0.55)
-const INK := Color("#ddd2bc")
-const MUTED := Color("#b3a691")
-const RED := Color("#b7886f")
-const HUNGER_OK := Color("#cf8d48")
+const INK := Color("#fffdf8")
+const MUTED := Color("#d2cfc7")
+const RED := Color("#ffda69")
+const HUNGER_OK := Color("#ffda69")
 const HUNGER_LOW := Color("#b84b3e")
-const STAMINA_OK := Color("#6ba37c")
+const STAMINA_OK := Color("#efeadb")
 const STAMINA_TIRED := Color("#a85848")
 const BAR_MAX_W := 152.0
 
@@ -54,7 +54,7 @@ func _ready() -> void:
 	hunger_val_label = _text("80/100", Vector2(248, 122), Vector2(72, 20), 13, MUTED, false)
 	hunger_val_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
-	_text("体力", Vector2(52, 149), Vector2(40, 20), 14, INK, true)
+	_text("耐力", Vector2(52, 149), Vector2(40, 20), 14, INK, true)
 	# Faint background showing maximum possible stamina cap (120) so dynamic cap expansion is immediately visible!
 	_rect(Rect2(92, 154, BAR_MAX_W, 11), TRACK_POTENTIAL)
 	stamina_cap_track = _rect(Rect2(92, 154, BAR_MAX_W * 0.8, 11), TRACK)
@@ -62,7 +62,7 @@ func _ready() -> void:
 	stamina_val_label = _text("105/105", Vector2(248, 149), Vector2(72, 20), 13, MUTED, false)
 	stamina_val_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
-	ride_status_label = _text("步行 · 体力恢复 +18/s", Vector2(52, 177), Vector2(266, 20), 13, RED, false)
+	ride_status_label = _text("步行 · 耐力恢复 +18/s", Vector2(52, 177), Vector2(266, 20), 13, RED, false)
 
 	# Bottom-right Movement & Vehicle Controls Plate
 	controls_plate = _plate(Rect2(720, 807, 680, 51))

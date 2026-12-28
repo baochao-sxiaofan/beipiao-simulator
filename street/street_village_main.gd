@@ -1666,7 +1666,6 @@ func _tricycle_snack_stall(at: Vector3, yaw: float, banner_text: String, sub_tex
 	var frame := Basis(Vector3.UP, yaw)
 	var xform := Transform3D(frame, at)
 	model_batch("market_trike",at,frame,43.)
-	model_batch("market_canvas",at,frame,43.)
 	var header := xform * Vector3(-.505,1.646,-.51)
 	var panel: String = palette.sign_red if with_stools else palette.sign_green
 	block(header,Vector3(.033,.222,1.292),panel,frame)

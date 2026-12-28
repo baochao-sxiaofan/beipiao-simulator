@@ -29,16 +29,22 @@ const WAYPOINTS := [
 	["兴华河滨公园", Layout.PARK_PLAZA],
 	["东巷主街", Vector2(92.2, -12.8)],
 	["旧五金厂南门", Layout.FACTORY_GATE + Vector2(0.0, 2.6)],
-	["零工广场", Vector2(8.0, -87.0)],
+	["零工广场", Vector2(8.0, -87.0)+Layout.MARKET_OFFSET],
 	["招聘大厅", Layout.LABOR_HALL_ENTRY + Vector2(0.0, 2.8)],
 	["星光里南门", Layout.NIGHTLIFE_SOUTH_GATE + Vector2(0, 3.2)],
 	["ECHO 夜店", Vector2(5.5, 101.9)],
 	["星光量贩 KTV", Vector2(16.5, 81.75)],
 	["滨江华府南门", Layout.LUXURY_MAIN_GATE + Vector2(0.0, 4.05)],
 	["御墅东门", Layout.LUXURY_VILLA_GATE + Vector2(2.0, 1.5)],
+	["东巷住宿", Layout.LODGING],
+	["工地日结", Layout.SITE],
+	["盒饭摊", Layout.LUNCH],
+	["商贸街夜市 18–22点", Layout.NIGHT_PITCH],
+	["兴华医院", Layout.HOSPITAL],
 ]
 const LANDMARKS := [
-	["兴华人力市场", Vector2(24, -73)],
+	["商贸街夜市", Layout.NIGHT_PITCH],
+	["兴华人力市场", Vector2(24, -73)+Layout.MARKET_OFFSET],
 	["兴华小区", Vector2(-19, -21)],
 	["东巷", Vector2(106, -37)],
 	["兴华河", Vector2(-52, 19.6)],
@@ -49,6 +55,8 @@ const LANDMARKS := [
 	["星光里", Vector2(11, 85)],
 ]
 
+const Delivery = preload("delivery.gd")
+var delivery: Delivery
 var player_at := Layout.SPAWN
 var expanded := false
 var debug_teleports := OS.is_debug_build()
@@ -139,9 +147,45 @@ func _draw() -> void:
 	draw_string(bold, north + Vector2(-6, 20), "北", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, INK)
 	if expanded and debug_teleports:
 		_draw_waypoints(shell, map_area)
+	if delivery!=null and delivery.active_count()>0:
+		_draw_orders(map_area)
 	var marker := _map_point(player_at, map_area)
 	draw_circle(marker, 7.5, Color("#272a26"), true, -1, true)
 	draw_circle(marker, 4.5, PLAYER, true, -1, true)
+
+
+func _draw_orders(area: Rect2) -> void:
+	var reserved: Array[Rect2] = [Rect2(_map_point(player_at,area)-Vector2(8,8),Vector2(16,16))]
+	for job in delivery.orders:
+		if job.stage!=delivery.Stage.AVAILABLE:
+			reserved.append(Rect2(_map_point(delivery.target(job),area)-Vector2(5,5),Vector2(10,10)))
+	for i in delivery.orders.size():
+		var o := delivery.orders[i]
+		if o.stage==delivery.Stage.AVAILABLE: continue
+		var pickup: bool = o.stage==delivery.Stage.PICKUP
+		var color := Color("#ffdc55") if pickup else Color("#ff893c")
+		var at := _map_point(delivery.target(o),area)
+		var text := str(i+1)
+		var offset: Vector2 = [Vector2(8,-15),Vector2(-8,-15),Vector2(0,16)][i]
+		if expanded:
+			text += (" 取 · "+str(o.store)) if pickup else (" 送 · "+str(o.address))
+			offset *= 2.1
+		var px := 14 if expanded else 11
+		var w := bold.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x+10
+		var extent := Vector2(w,px+6)
+		var center := at+offset
+		for dy in [0,-1,1,-2,2,-3,3]:
+			center = (at+offset+Vector2(0,dy*(px+10))).clamp(area.position+extent*.5,area.end-extent*.5)
+			var label_area := Rect2(center-extent*.5,extent).grow(2)
+			if not reserved.any(label_area.intersects): break
+		reserved.append(Rect2(center-extent*.5,extent))
+		draw_line(at,center,color,2,true)
+		draw_circle(at,5,Color("#152422"),true,-1,true)
+		draw_circle(at,3.5,color,true,-1,true)
+		var rect := Rect2(center-Vector2(w,px+6)*.5,Vector2(w,px+6))
+		draw_rect(rect.grow(1),PANEL)
+		draw_rect(rect,color)
+		draw_string(bold,rect.position+Vector2(5,px+1),text,HORIZONTAL_ALIGNMENT_LEFT,-1,px,PANEL)
 
 
 func _draw_right(value: String, at: Vector2, font_size: int, color: Color) -> void:
@@ -151,6 +195,8 @@ func _draw_right(value: String, at: Vector2, font_size: int, color: Color) -> vo
 
 func _draw_world(map_area: Rect2) -> void:
 	_draw_plot(Layout.NORTH_EXPANSION, map_area, LAND)
+	_draw_plot(Rect2(65,-116,65,70),map_area,LAND)
+	_draw_plot(Rect2(-53,-74,20,12),map_area,RETAIL)
 	_draw_plot(Rect2(Layout.LEGACY_LIMITS.position.x, -39.8, Layout.LEGACY_LIMITS.size.x, 95.6), map_area, LAND)
 	_draw_plot(Rect2(Layout.DISTRICT_EDGE, Layout.LEGACY_LIMITS.position.y,
 		Layout.LEGACY_LIMITS.end.x - Layout.DISTRICT_EDGE, Layout.LEGACY_LIMITS.size.y), map_area, LAND)
@@ -201,6 +247,7 @@ func _draw_world(map_area: Rect2) -> void:
 	_draw_plot(Rect2(-70.,Layout.PARK_BRIDGE.y-1.,29.5,2.),map_area,walk)
 	draw_circle(_map_point(Layout.PARK_PLAZA,map_area),4.*map_area.size.x/Layout.LIMITS.size.x,walk)
 	_draw_plot(Layout.LABOR_MARKET, map_area, MARKET.darkened(0.33))
+	_draw_plot(Rect2(Layout.LABOR_GATE.x-2.,Layout.LABOR_HALL_ENTRY.y,4.,15.),map_area,walk)
 	_draw_plot(Layout.LABOR_HALL, map_area, MARKET)
 	_draw_plot(Layout.LABOR_STORE_ROW, map_area, MARKET)
 	_draw_plot(Rect2(Layout.LABOR_SHELTER - Vector2(4.5,4.3),Vector2(9,8.6)), map_area, MARKET)
@@ -232,7 +279,7 @@ func _draw_world(map_area: Rect2) -> void:
 
 func _draw_scale(map_area: Rect2) -> void:
 	var at := map_area.end - Vector2(15, 18)
-	var run := 30.0 * map_area.size.x / Layout.LIMITS.size.x
+	var run := 30.0 / Layout.METRES_PER_UNIT * map_area.size.x / Layout.LIMITS.size.x
 	draw_line(at - Vector2(run, 0), at, INK, 2)
 	draw_line(at - Vector2(run, 0), at - Vector2(run, -4), INK, 1)
 	draw_line(at, at + Vector2(0, 4), INK, 1)

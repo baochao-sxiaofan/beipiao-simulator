@@ -1,8 +1,8 @@
 extends Control
 ## Phone hardware, launcher and shared native controls. The screen uses logical pixels.
 const Typeface = preload("res://scripts/typeface.gd")
-enum App { HOME, WE, CITY, PIN, TAO }
-const NAMES := ["", "We信", "85同城", "拼夕夕", "淘喜"]
+enum App { HOME, WE, CITY, PIN, TAO, RIDER }
+const NAMES := ["", "We信", "85同城", "拼夕夕", "淘喜", "外卖骑手端"]
 const LOGOS := [null, preload("we.svg"), preload("city.svg"), preload("pin.svg"), preload("tao.svg")]
 const WALLPAPER := preload("wallpaper.svg")
 const INK := Color("#1b202c")
@@ -11,7 +11,7 @@ const LINE := Color("#e9eaf0")
 const PAPER := Color("#f3f4f7")
 const WHITE := Color.WHITE
 const BLUE := Color("#2469ee")
-const ACCENTS := [WHITE, BLUE, Color("#ea5a0b"), Color("#de1635"), Color("#c14717")]
+const ACCENTS := [WHITE, BLUE, Color("#ea5a0b"), Color("#de1635"), Color("#c14717"), Color("#b64108")]
 const ICONS := {
 	"back": "M15 4L7 12l8 8",
 	"next": "M9 5l7 7-7 7",
@@ -43,6 +43,8 @@ var scroll: ScrollContainer
 var list: VBoxContainer
 var footer: VBoxContainer
 var home_bar: Button
+var rider_tile: Button
+var rider_icon: Texture2D
 var we_badge: Label
 var status: Label
 var clock: Label
@@ -165,12 +167,19 @@ func _build_home() -> void:
 	dock.add_theme_stylebox_override("panel",box(Color("#e4eaff23"),33,0,0,Color("#ffffff38"),1))
 	dock.position = Vector2(14,658)
 	dock.size = Vector2(384,124)
-	for i in range(1,5):
-		var tile := button(dock,"",app_requested.emit.bind(i),Color.TRANSPARENT)
+	var art := Image.new()
+	art.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="136" height="136" viewBox="0 0 68 68"><rect width="68" height="68" rx="16" fill="#f4690d"/><g stroke="white" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="48" r="6"/><circle cx="51" cy="48" r="6"/><path d="M11 37h23l-4 9h8l10-15-4-9h-6M47 31l5 16"/></g><rect x="10" y="15" width="23" height="17" rx="3" fill="#ffdc68"/><path d="M17 15v-4h9v4" fill="none" stroke="#ffdc68" stroke-width="3"/></svg>')
+	rider_icon = ImageTexture.create_from_image(art)
+	for i in range(1,NAMES.size()):
+		var tile := button(desktop if i==App.RIDER else dock,"",app_requested.emit.bind(i),Color.TRANSPARENT)
 		tile.name = "App%d" % i
 		tile.position = Vector2(8+92*(i-1),6)
 		tile.size = Vector2(92,112)
-		var logo := picture(tile,LOGOS[i],68,68)
+		if i==App.RIDER:
+			rider_tile = tile
+			tile.position = Vector2(22,269)
+			tile.hide()
+		var logo := picture(tile,rider_icon if i==App.RIDER else LOGOS[i],68,68)
 		logo.position = Vector2(12,9)
 		var caption := label(tile,NAMES[i],16,WHITE,true)
 		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -382,7 +391,7 @@ func page(index: App, heading: String, back := Callable(), bg := PAPER, centered
 	back_action = back
 	icon_button(header,"back",go_back,"返回" if back.is_valid() else "返回桌面")
 	if not centered and heading==NAMES[index]:
-		var logo := picture(header,LOGOS[index],31,31)
+		var logo := picture(header,rider_icon if index==App.RIDER else LOGOS[index],31,31)
 		logo.size_flags_vertical = SIZE_SHRINK_CENTER
 		heading = "  "+heading
 	var title := fit(label(header,heading,19 if centered else 22,INK if centered else accent,true))

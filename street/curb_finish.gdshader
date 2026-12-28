@@ -59,6 +59,13 @@ void fragment() {
 	surface *= 1.-.44*grime-(.095+.21*grime)*smoothstep(.44,.74,lines);
 	ALBEDO = mix(surface,vec3(.132,.088,.048),grime*smoothstep(.34,.72,spot.g)*.62);
 	ROUGHNESS = (pole ? .93 : (steel ? .59 : .51))+.2*grime+.16*(fine.g-.45);
+	if (!pole && !steel) {
+		// Bleached lids, darker rain tracks below the rim and gritty lower panels.
+		float chalk = axis.y * smoothstep(.64,.88,y) * (.35+.65*spot.a);
+		float runs = smoothstep(.48,.71,lines) * (1.-axis.y) * smoothstep(.22,.73,y);
+		ALBEDO = mix(ALBEDO, vec3(.46,.45,.41), .12*chalk) * (1.-.16*runs);
+		ROUGHNESS = clamp(ROUGHNESS+.14*chalk-.11*runs,.33,.94);
+	}
 	METALLIC = steel ? .42 : .0;
 	SPECULAR = pole ? .17 : .31;
 	NORMAL_MAP = vec3(.5+(fine.g-.46)*.14,.5+(spot.g-.41)*.09,1.);
